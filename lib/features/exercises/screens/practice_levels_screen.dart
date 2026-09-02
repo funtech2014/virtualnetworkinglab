@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/curriculum/practice_stages.dart';
 import '../../../core/widgets/skeleton_box.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../data/repositories/grading_repository.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/exercise_provider.dart';
 import '../providers/progress_provider.dart';
+import '../widgets/practice_stage_card.dart';
 import '../../topology/providers/grading_provider.dart';
 
 /// Free Practice Skill Progression body content (Levels 1 to N).
@@ -198,6 +200,207 @@ class _PracticeLevelsScreenState extends State<PracticeLevelsScreen> {
     }
   }
 
+  /// Which stage's levels are open, or null for the stage picker.
+  ///
+  /// Kept as an id rather than an index so it survives the stage list being
+  /// reordered or extended.
+  String? _openStageId;
+
+  PracticeStage? get _selectedStage {
+    for (final stage in practiceStages) {
+      if (stage.id == _openStageId) return stage;
+    }
+    return null;
+  }
+
+  /// The stage picker: one card per stage, in curriculum order.
+  Widget _buildStageGrid(
+    BuildContext context, {
+    required bool Function(int level) isPassed,
+    required int reachedLevel,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth > 1100
+            ? 3
+            : constraints.maxWidth > 700
+            ? 2
+            : 1;
+
+        return ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            GridView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              // A fixed card height rather than an aspect ratio: the card's
+              // content is a fixed stack of artwork, two lines of text and a
+              // progress bar, so tying its height to the tile's width made it
+              // overflow at some window sizes and float in space at others.
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                mainAxisExtent: 168,
+              ),
+              children: [
+                for (final stage in practiceStages)
+                  PracticeStageCard(
+                    stage: stage,
+                    levelsPassed: stageLevelsPassed(stage, isPassed),
+                    isUnlocked: isStageUnlocked(
+                      stage,
+                      isPassed,
+                      reachedLevel: reachedLevel,
+                    ),
+                    lockedReason: _lockedReasonFor(stage),
+                    onTap: () => setState(() => _openStageId = stage.id),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  static String? _lockedReasonFor(PracticeStage stage) {
+    final index = practiceStages.indexOf(stage);
+    if (index <= 0) return null;
+    return 'Finish ${practiceStages[index - 1].name} to unlock';
+  }
+
+  /// One stage's levels, in order, with a way back to the picker.
+  Widget _buildStageLevels(
+    BuildContext context, {
+    required PracticeStage stage,
+    required Map<int, dynamic> byLevel,
+    required bool Function(int level) isPassed,
+    required ProgressProvider progressProvider,
+    required String? uid,
+    required int points,
+    required int reachedLevel,
+  }) {
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'All stages',
+              icon: const Icon(
+                Icons.arrow_back,
+                color: AppTheme.primaryCyan,
+              ),
+              onPressed: () => setState(() => _openStageId = null),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    stage.name,
+                    style: const TextStyle(
+                      color: AppTheme.textBright,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    stage.description,
+                    style: const TextStyle(
+                      color: AppTheme.textMuted,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        for (var i = 0; i < stage.levels.length; i++)
+          () {
+            final levelId = stage.levels[i];
+            final exercise = byLevel[levelId];
+
+            // A level in the curriculum that nobody has published yet — the
+            // seeder not having run, most likely. Say so rather than
+            // rendering a card that cannot open.
+            if (exercise == null) {
+              return _buildMissingLevelTile(i + 1);
+            }
+
+            final progress = progressProvider.progressFor(exercise.exerciseId);
+            final unlocked = isLevelUnlocked(
+              levelId,
+              isPassed,
+              reachedLevel: reachedLevel,
+            );
+
+            return _buildLevelTile(
+              context,
+              level: i + 1,
+              title: exercise.title,
+              description: exercise.description,
+              isUnlocked:
+                  unlocked &&
+                  GradingProvider.canEnterLevel(
+                    level: i + 1,
+                    freePracticeLevel: i + 2,
+                    points: points,
+                  ),
+              needsPoints:
+                  unlocked &&
+                  i > 0 &&
+                  points < GradingProvider.pointsToUnlockLevel,
+              progress: progress,
+              onTap: () {
+                if (uid == null) return;
+
+                // A solved level reopens by starting over: without the
+                // reset, tapping back in just shows the finished network,
+                // and re-checking it is worth nothing.
+                if (progress.passed) {
+                  PracticeLevelsScreen.confirmAndReplay(
+                    context,
+                    exerciseId: exercise.exerciseId,
+                    level: levelId,
+                    uid: uid,
+                    title: exercise.title,
+                  );
+                  return;
+                }
+
+                _openLevel(
+                  exerciseId: exercise.exerciseId,
+                  level: levelId,
+                  uid: uid,
+                );
+              },
+            );
+          }(),
+      ],
+    );
+  }
+
+  Widget _buildMissingLevelTile(int number) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceGlass,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.borderSubtle),
+      ),
+      child: Text(
+        'Level $number has not been published yet.',
+        style: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
@@ -235,55 +438,40 @@ class _PracticeLevelsScreenState extends State<PracticeLevelsScreen> {
             );
           }
 
-          final currentLevel = user?.freePracticeLevel ?? 1;
+          // Level id -> the published exercise for it, so a stage can find
+          // its own levels without rescanning the list per card.
+          final byLevel = {
+            for (final exercise in levels)
+              if (exercise.practiceLevel != null)
+                exercise.practiceLevel!: exercise,
+          };
 
-          return ListView(
-            padding: const EdgeInsets.all(24),
-            children: levels.map((exercise) {
-              final level = exercise.practiceLevel ?? 1;
-              return _buildLevelTile(
-                context,
-                level: level,
-                title: exercise.title,
-                description: exercise.description,
-                isUnlocked: GradingProvider.canEnterLevel(
-                  level: level,
-                  freePracticeLevel: currentLevel,
-                  points: user?.points ?? 0,
-                ),
-                needsPoints:
-                    currentLevel >= level &&
-                    (user?.points ?? 0) <
-                        GradingProvider.pointsToUnlockLevel,
-                progress: progressProvider.progressFor(exercise.exerciseId),
-                onTap: () {
-                  final uid = user?.uid;
-                  if (uid == null) return;
+          bool isPassed(int level) {
+            final exercise = byLevel[level];
+            if (exercise == null) return false;
+            return progressProvider.progressFor(exercise.exerciseId).passed;
+          }
 
-                  // A solved level reopens by starting over: without the
-                  // reset, tapping back in just shows the finished network,
-                  // and re-checking it is worth nothing.
-                  if (progressProvider
-                      .progressFor(exercise.exerciseId)
-                      .passed) {
-                    PracticeLevelsScreen.confirmAndReplay(
-                      context,
-                      exerciseId: exercise.exerciseId,
-                      level: level,
-                      uid: uid,
-                      title: exercise.title,
-                    );
-                    return;
-                  }
+          final reached = user?.freePracticeLevel ?? 1;
 
-                  _openLevel(
-                    exerciseId: exercise.exerciseId,
-                    level: level,
-                    uid: uid,
-                  );
-                },
-              );
-            }).toList(),
+          final stage = _selectedStage;
+          if (stage == null) {
+            return _buildStageGrid(
+              context,
+              isPassed: isPassed,
+              reachedLevel: reached,
+            );
+          }
+
+          return _buildStageLevels(
+            context,
+            stage: stage,
+            byLevel: byLevel,
+            isPassed: isPassed,
+            progressProvider: progressProvider,
+            uid: user?.uid,
+            points: user?.points ?? 0,
+            reachedLevel: reached,
           );
         },
       ),

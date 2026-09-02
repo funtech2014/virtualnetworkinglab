@@ -15,13 +15,13 @@ class AuthService {
     : _auth = auth ?? FirebaseAuth.instance,
       _firestore = firestore ?? FirebaseFirestore.instance;
 
-  /// Resolves an institutional Matriculation Number (e.g., NT20240111512) to an Email Address
+  /// Resolves an institutional Matriculation Number (e.g., NT20240111512, CS20190304232) to an Email Address
   Future<String> resolveEmailFromMatric(String matricNumber) async {
     final cleanMatric = matricNumber.trim().toUpperCase();
 
     if (!Validators.isValidMatricNumber(cleanMatric)) {
       throw const ValidationFailure(
-        'Invalid Matriculation Number format. Must match NT-YYYY-XXXXX (e.g. NT20240111512)',
+        'Invalid Matriculation Number format. Must be a department prefix + admission year + sequence (e.g. NT20240111512 or CS20190304232)',
       );
     }
 
@@ -182,7 +182,7 @@ class AuthService {
     }
     if (!Validators.isValidMatricNumber(cleanMatric)) {
       throw const ValidationFailure(
-        'Invalid Matriculation Number. Format must be NT + Year + Sequence (e.g. NT20240111512).',
+        'Invalid Matriculation Number. Format must be Department Prefix + Year + Sequence (e.g. NT20240111512 or CS20190304232).',
       );
     }
     if (!Validators.isPasswordValid(password)) {

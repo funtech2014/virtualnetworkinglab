@@ -339,20 +339,6 @@ class _StudentsTabState extends State<StudentsTab> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Text(
-          'Student Matriculation Directory',
-          style: TextStyle(
-            color: AppTheme.textBright,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Real-time student registry with matriculation number verification and course enrollments.',
-          style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
-        ),
-        const SizedBox(height: 20),
 
         // Search Input Field
         TextField(

@@ -182,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: const TextStyle(color: AppTheme.textBright),
                         decoration: const InputDecoration(
                           labelText: 'Email or Matriculation Number',
-                          hintText: 'alex@univ.edu OR NT20010100001',
+                          hintText: 'alex@univ.edu OR CS20190304232',
                           prefixIcon: Icon(
                             Icons.person_outline,
                             color: AppTheme.primaryCyan,

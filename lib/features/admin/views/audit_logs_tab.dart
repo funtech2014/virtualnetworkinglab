@@ -36,20 +36,6 @@ class AuditLogsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Text(
-          'Security & System Audit Logs',
-          style: TextStyle(
-            color: AppTheme.textBright,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Real-time record of system activities, faculty setup, and administrative updates.',
-          style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
-        ),
-        const SizedBox(height: 24),
 
         StreamBuilder<QuerySnapshot>(
           stream: FirebaseFirestore.instance

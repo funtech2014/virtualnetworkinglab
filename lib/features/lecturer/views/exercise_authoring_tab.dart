@@ -5,6 +5,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../data/repositories/topology_repository.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../topology/services/config_grader.dart';
 import '../services/lecturer_management_service.dart';
 
 /// Lecturer Tab 2: Exercise Authoring Wizard & Solution Key Builder
@@ -39,6 +40,12 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
   /// Reserved up front so the solution canvas the lecturer designs can be
   /// saved under an id the published exercise will actually point at.
   late String _draftExerciseId;
+
+  /// What this exercise will grade, derived from the saved answer key —
+  /// addressing if it is addressed, VLANs if it assigns them, and so on. Shown
+  /// back to the lecturer so an unconfigured key cannot silently publish an
+  /// exercise that grades less than they intended.
+  List<String> _gradedTopics = const [];
 
   /// What the lecturer has actually built on the solution canvas so far.
   /// Publishing is blocked until there is something to grade against —
@@ -86,6 +93,7 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
       setState(() {
         _solutionDeviceCount = topology.nodes.length;
         _solutionCableCount = topology.edges.length;
+        _gradedTopics = ConfigGrader.gradedTopicsFor(topology);
       });
     } catch (_) {
       // Nothing saved at that id yet — the lecturer hasn't designed it.
@@ -93,6 +101,7 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
       setState(() {
         _solutionDeviceCount = 0;
         _solutionCableCount = 0;
+        _gradedTopics = const [];
       });
     } finally {
       if (mounted) setState(() => _isCheckingSolution = false);
@@ -153,10 +162,19 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
       timeLimitMinutes: (timeLimitMinutes != null && timeLimitMinutes > 0)
           ? timeLimitMinutes
           : null,
-      targetCriteria: {
-        'icmpPingSuccess': true,
-        'ospfAdjacencyVerified': _type == 'routing',
-        'vlanTaggingCorrect': _type == 'switching',
+      // What actually gets graded is decided by what the lecturer configured
+      // in their answer key: address it and addressing is graded, assign
+      // VLANs and VLANs are graded (see ConfigGrader). These flags are the
+      // opt-out, so they are all on — the previous version keyed them to the
+      // exercise type, which quietly disabled VLAN grading on any exercise
+      // not labelled "switching", however many VLANs its key contained.
+      targetCriteria: const {
+        'addressing': true,
+        'gateways': true,
+        'vlans': true,
+        'acls': true,
+        'ospf': true,
+        'interfaceStatus': true,
       },
     );
 
@@ -193,22 +211,6 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Author New Lab Exercise',
-            style: TextStyle(
-              color: AppTheme.textBright,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Build the correct network on the solution canvas, write the '
-            'instructions students will follow, and publish. Submissions are '
-            'graded against the topology you design here.',
-            style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
-          ),
-          const SizedBox(height: 24),
 
           Container(
             padding: const EdgeInsets.all(24),
@@ -346,6 +348,10 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
                     builder: (context, constraints) {
                       final typeField = DropdownButtonFormField<String>(
                         initialValue: _type,
+                        // Long values like "Switching & VLANs" were wider than
+                        // the column they sit in and overflowed it by a few
+                        // pixels; isExpanded lets the value ellipsize instead.
+                        isExpanded: true,
                         dropdownColor: AppTheme.surfaceGlass,
                         style: const TextStyle(color: AppTheme.textBright),
                         decoration: const InputDecoration(
@@ -377,6 +383,7 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
                       );
                       final difficultyField = DropdownButtonFormField<String>(
                         initialValue: _difficulty,
+                        isExpanded: true,
                         dropdownColor: AppTheme.surfaceGlass,
                         style: const TextStyle(color: AppTheme.textBright),
                         decoration: const InputDecoration(
@@ -417,7 +424,10 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
                             (v == null || v.isEmpty) ? 'Enter score' : null,
                       );
 
-                      if (constraints.maxWidth < 560) {
+                      // 560 still left the category dropdown squeezed; the
+                      // three fields need ~640 between them before a Row is
+                      // an improvement on stacking.
+                      if (constraints.maxWidth < 640) {
                         return Column(
                           children: [
                             typeField,
@@ -533,6 +543,54 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
                     'the correct way, then press Save Canvas.',
           style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
         ),
+        if (hasSolution && !_isCheckingSolution) ...[
+          const SizedBox(height: 10),
+          const Text(
+            'THIS ASSESSMENT WILL GRADE',
+            style: TextStyle(
+              color: AppTheme.textMuted,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.1,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final topic in _gradedTopics)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryCyan.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppTheme.primaryCyan.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Text(
+                    topic,
+                    style: const TextStyle(
+                      color: AppTheme.primaryCyan,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Whatever you configure in the answer key is what students are '
+            'graded on. To have addressing or VLANs marked, set them on the '
+            'solution canvas.',
+            style: TextStyle(color: AppTheme.textMuted, fontSize: 11),
+          ),
+        ],
       ],
     );
     final button = OutlinedButton.icon(

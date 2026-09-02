@@ -142,7 +142,7 @@ void main() {
       expect(result.failures.single.message, contains('Connect'));
     });
 
-    test('fails when connected with the wrong cable type', () {
+    test('fails when connected over the wrong medium', () {
       final solution = _topology(
         nodes: [
           _pc('s_pc1', label: 'PC1'),
@@ -183,7 +183,13 @@ void main() {
       );
 
       expect(result.passed, isFalse);
-      expect(result.failures.single.message, contains('Ethernet'));
+      // Reported as a medium — copper vs fiber vs serial — because which
+      // copper *pinout* a link needs follows from the two devices and is
+      // ConfigGrader's pinout check to report, not this one's.
+      expect(
+        result.failures.single.message,
+        contains('should be a copper link, not fiber'),
+      );
     });
 
     test(

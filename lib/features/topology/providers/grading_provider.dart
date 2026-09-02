@@ -118,9 +118,13 @@ class GradingProvider extends ChangeNotifier {
         solutionKey.solutionTopologyId,
       );
 
-      final result = TopologyGrader.gradeCabling(
+      // Cabling plus whatever the answer key configures — see ConfigGrader.
+      // An answer key with no IPs, VLANs or ACLs in it grades exactly as it
+      // did before, so existing exercises are unaffected.
+      final result = TopologyGrader.grade(
         student: studentTopology,
         solution: solutionTopology,
+        criteria: solutionKey.targetCriteria,
       );
       _lastResult = result;
 

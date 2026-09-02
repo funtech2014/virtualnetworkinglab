@@ -1,12 +1,28 @@
 import 'package:flutter/material.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/enums/app_enums.dart';
+import 'device_graphic.dart';
+
+/// Which set of hardware a level works with.
+///
+/// A Desk Setup level has no use for a firewall, and a routing level has no
+/// use for a scanner — showing all twelve devices on every level would bury
+/// the ones the task actually calls for.
+enum DeviceCatalog { network, desk }
 
 /// Sidebar Device Palette Widget for drag-and-drop or tap placement on canvas
 class DevicePalette extends StatelessWidget {
   final Function(DeviceType type, String defaultModel) onDeviceSelected;
 
-  const DevicePalette({super.key, required this.onDeviceSelected});
+  /// Defaults to the network devices, which is what every level outside the
+  /// Desk Setup stage builds with.
+  final DeviceCatalog catalog;
+
+  const DevicePalette({
+    super.key,
+    required this.onDeviceSelected,
+    this.catalog = DeviceCatalog.network,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -32,11 +48,13 @@ class DevicePalette extends StatelessWidget {
                   size: 20,
                 ),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Hardware Library',
+                    catalog == DeviceCatalog.desk
+                        ? 'Desk Hardware'
+                        : 'Hardware Library',
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: AppTheme.textBright,
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -49,50 +67,9 @@ class DevicePalette extends StatelessWidget {
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(12),
-              children: [
-                _buildDeviceTile(
-                  type: DeviceType.router,
-                  label: 'Router',
-                  model: 'Cisco 2911 ISR',
-                  icon: Icons.router,
-                  color: AppTheme.primaryCyan,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.switchDevice,
-                  label: 'Switch',
-                  model: 'Catalyst 2960',
-                  icon: Icons.swap_horiz,
-                  color: AppTheme.primaryBlue,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.firewall,
-                  label: 'Firewall',
-                  model: 'ASA 5506-X',
-                  icon: Icons.security,
-                  color: AppTheme.accentCrimson,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.pc,
-                  label: 'Workstation PC',
-                  model: 'Ubuntu Host',
-                  icon: Icons.desktop_windows,
-                  color: AppTheme.accentEmerald,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.server,
-                  label: 'Server Host',
-                  model: 'Enterprise Server',
-                  icon: Icons.dns,
-                  color: Colors.purpleAccent,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.cloud,
-                  label: 'Cloud / WAN',
-                  model: 'Internet Gateway',
-                  icon: Icons.cloud_queue,
-                  color: Colors.amber,
-                ),
-              ],
+              children: catalog == DeviceCatalog.desk
+                  ? _deskTiles()
+                  : _networkTiles(),
             ),
           ),
         ],
@@ -100,11 +77,97 @@ class DevicePalette extends StatelessWidget {
     );
   }
 
+  /// The desk hardware a workstation is built from. The tower comes first
+  /// because everything else plugs into it; the switch is on the end for the
+  /// level that puts the finished workstation on a network.
+  List<Widget> _deskTiles() => [
+    _buildDeviceTile(
+      type: DeviceType.systemUnit,
+      label: 'System Unit',
+      model: 'Tower PC',
+      color: AppTheme.primaryBlue,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.monitor,
+      label: 'Monitor',
+      model: 'HDMI / VGA display',
+      color: AppTheme.accentEmerald,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.keyboard,
+      label: 'Keyboard',
+      model: 'PS/2',
+      color: Colors.purpleAccent,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.mouse,
+      label: 'Mouse',
+      model: 'USB',
+      color: AppTheme.primaryCyan,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.printer,
+      label: 'Printer',
+      model: 'USB',
+      color: Colors.orangeAccent,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.scanner,
+      label: 'Scanner',
+      model: 'USB flatbed',
+      color: Colors.tealAccent,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.switchDevice,
+      label: 'Switch',
+      model: 'Catalyst 2960',
+      color: AppTheme.primaryBlue,
+    ),
+  ];
+
+  List<Widget> _networkTiles() => [
+                _buildDeviceTile(
+                  type: DeviceType.router,
+                  label: 'Router',
+                  model: 'Cisco 2911 ISR',
+                  color: AppTheme.primaryCyan,
+                ),
+                _buildDeviceTile(
+                  type: DeviceType.switchDevice,
+                  label: 'Switch',
+                  model: 'Catalyst 2960',
+                  color: AppTheme.primaryBlue,
+                ),
+                _buildDeviceTile(
+                  type: DeviceType.firewall,
+                  label: 'Firewall',
+                  model: 'ASA 5506-X',
+                  color: AppTheme.accentCrimson,
+                ),
+                _buildDeviceTile(
+                  type: DeviceType.pc,
+                  label: 'Workstation PC',
+                  model: 'Ubuntu Host',
+                  color: AppTheme.accentEmerald,
+                ),
+                _buildDeviceTile(
+                  type: DeviceType.server,
+                  label: 'Server Host',
+                  model: 'Enterprise Server',
+                  color: Colors.purpleAccent,
+                ),
+                _buildDeviceTile(
+                  type: DeviceType.cloud,
+                  label: 'Cloud / WAN',
+                  model: 'Internet Gateway',
+                  color: Colors.amber,
+                ),
+  ];
+
   Widget _buildDeviceTile({
     required DeviceType type,
     required String label,
     required String model,
-    required IconData icon,
     required Color color,
   }) {
     return Container(
@@ -124,12 +187,12 @@ class DevicePalette extends StatelessWidget {
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Icon(icon, color: color, size: 22),
+                  child: DeviceGraphic(type: type, size: 34, accent: color),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

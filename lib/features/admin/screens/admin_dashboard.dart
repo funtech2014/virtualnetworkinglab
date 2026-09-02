@@ -21,9 +21,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
   final List<String> _tabTitles = [
     'System Overview Hub',
-    'Lecturer Faculty Roster',
-    'Student Directory & Matric Registry',
-    'Security Audit & Activity Logs',
+    'Lecturer Faculty Directory',
+    'Student Matriculation Directory',
+    'Security & System Audit Logs',
+  ];
+
+  final List<String> _tabSubtitles = [
+    '',
+    'Lecturers register themselves from the sign-up page. Review each application below and assign the courses they teach.',
+    'Real-time student registry with matriculation number verification and course enrollments.',
+    'Real-time record of system activities, faculty setup, and administrative updates.',
   ];
 
   void _onTabSelected(int index) {
@@ -83,15 +90,35 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     ),
                     child: Row(
                       children: [
-                        Text(
-                          _tabTitles[_selectedIndex],
-                          style: const TextStyle(
-                            color: AppTheme.textBright,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                _tabTitles[_selectedIndex],
+                                style: const TextStyle(
+                                  color: AppTheme.textBright,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              if (_tabSubtitles[_selectedIndex].isNotEmpty)
+                                const SizedBox(height: 2),
+                              if (_tabSubtitles[_selectedIndex].isNotEmpty)
+                                Text(
+                                  _tabSubtitles[_selectedIndex],
+                                  style: const TextStyle(
+                                    color: AppTheme.textMuted,
+                                    fontSize: 12,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 16),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,

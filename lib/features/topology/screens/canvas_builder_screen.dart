@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/curriculum/practice_stages.dart';
 import '../../../core/enums/app_enums.dart';
+import '../../../core/utils/device_ports.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../data/models/exercise_model.dart';
 import '../../../data/models/topology_model.dart';
@@ -17,6 +19,8 @@ import '../providers/grading_provider.dart';
 import '../services/topology_grader.dart';
 import '../widgets/cable_painter.dart';
 import '../widgets/canvas_grid_painter.dart';
+import '../widgets/device_graphic.dart';
+import '../services/cable_rules.dart';
 import '../widgets/device_palette.dart';
 import '../widgets/node_property_inspector.dart';
 
@@ -96,6 +100,17 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
   bool _dragMoved = false;
   bool _canvasPanEnabled = true;
 
+  /// Which hardware the palette offers, decided by the level's stage: desk
+  /// hardware on a Desk Setup level, network gear everywhere else (including
+  /// every lecturer-authored assessment, which has no practice level at all).
+  DeviceCatalog get _catalog {
+    final level = widget.practiceLevel;
+    if (level == null) return DeviceCatalog.network;
+    return stageForLevel(level)?.id == 'desk_setup'
+        ? DeviceCatalog.desk
+        : DeviceCatalog.network;
+  }
+
   /// Whether the property inspector is open for the selected device.
   ///
   /// Selecting a device (a plain tap) only highlights it — the device
@@ -111,7 +126,7 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
   /// per-type colours (cyan/amber/crimson) were unreachable through the
   /// actual drag-and-connect flow — every cable was the same colour because
   /// every cable was secretly the same type.
-  String _selectedCableType = 'Ethernet';
+  String _selectedCableType = cableStraightThrough;
 
   /// The graded exercise this canvas belongs to, when [widget.exerciseId] is
   /// set. Holds the lecturer's task brief.
@@ -319,6 +334,7 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
                                   ],
                                 ),
                                 child: DevicePalette(
+                                  catalog: _catalog,
                                   onDeviceSelected: (type, model) =>
                                       _addDeviceToCanvas(provider, type, model),
                                 ),
@@ -353,6 +369,11 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
                                   onDeleteNode: () => provider.deleteNode(
                                     provider.selectedNode!.nodeId,
                                   ),
+                                  cables: _cablesFor(
+                                    provider,
+                                    provider.selectedNode!,
+                                  ),
+                                  onDeleteCable: provider.deleteEdge,
                                   width: double.infinity,
                                 ),
                               ),
@@ -364,6 +385,7 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
                         children: [
                           if (_showDevicePalette)
                             DevicePalette(
+                              catalog: _catalog,
                               onDeviceSelected: (type, model) =>
                                   _addDeviceToCanvas(provider, type, model),
                             ),
@@ -378,6 +400,11 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
                               onDeleteNode: () => provider.deleteNode(
                                 provider.selectedNode!.nodeId,
                               ),
+                              cables: _cablesFor(
+                                provider,
+                                provider.selectedNode!,
+                              ),
+                              onDeleteCable: provider.deleteEdge,
                             ),
                         ],
                       );
@@ -670,7 +697,17 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
     );
   }
 
-  static const List<String> _cableTypes = ['Ethernet', 'Fiber', 'Serial'];
+  /// Copper is offered as its two real pinouts rather than one generic
+  /// "Ethernet": which one belongs in a link depends on what is at each end,
+  /// and picking it is the point of several levels. `Ethernet` stays a valid
+  /// value on already-saved cables (see [cableLegacyEthernet]) but is no
+  /// longer offered, so nothing new is drawn without a pinout.
+  static const List<String> _cableTypes = [
+    cableStraightThrough,
+    cableCrossover,
+    cableFiber,
+    cableSerial,
+  ];
 
   /// A coloured dot per cable medium — tap to choose what the *next*
   /// port-to-port click draws with. The dot itself shows the current
@@ -1296,10 +1333,19 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
     return 'Solved in $attempts attempts.';
   }
 
-  /// Interactive Positioned Node Widget with PictoBlox-style Port Connector Handles
+  /// Interactive positioned device on the canvas.
+  ///
+  /// Deliberately has no card behind it: the device artwork, its label and
+  /// its port sockets are the whole node. A rounded panel around every device
+  /// turned the canvas into a grid of identical boxes and hid the artwork
+  /// that tells a student what the device actually is.
   Widget _buildInteractiveNode(TopologyProvider provider, DeviceNode node) {
     final isSelected = provider.selectedNodeId == node.nodeId;
     final isSourceConnect = _connectSourceNodeId == node.nodeId;
+    final usedPorts = _usedPortsOf(provider, node.nodeId);
+    final glow = isSourceConnect
+        ? AppTheme.accentEmerald
+        : AppTheme.primaryCyan;
 
     return Positioned(
       key: ValueKey(node.nodeId),
@@ -1309,9 +1355,9 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            // Device Card Body — raw Listener instead of GestureDetector so
-            // drag tracking bypasses the InteractiveViewer gesture-arena
-            // conflict (see field doc comment on `_draggingNodeId` above).
+            // Device body -- raw Listener instead of GestureDetector so drag
+            // tracking bypasses the InteractiveViewer gesture-arena conflict
+            // (see field doc comment on `_draggingNodeId` above).
             Listener(
               behavior: HitTestBehavior.opaque,
               onPointerDown: (event) => _handleNodePointerDown(node, event),
@@ -1321,54 +1367,78 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
                   _handleNodePointerUp(provider, node, event),
               onPointerCancel: (event) =>
                   _handleNodePointerUp(provider, node, event),
-              child: Container(
-                width: 90,
-                height: 90,
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceGlass,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSourceConnect
-                        ? AppTheme.accentEmerald
-                        : isSelected
-                        ? AppTheme.primaryCyan
-                        : AppTheme.borderSubtle,
-                    width: isSelected || isSourceConnect ? 2.5 : 1.0,
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: AppTheme.primaryCyan.withValues(alpha: 0.3),
-                            blurRadius: 14,
-                            spreadRadius: 2,
-                          ),
-                        ]
-                      : [],
-                ),
+              child: SizedBox(
+                width: _nodeWidth,
+                height: _nodeHeight,
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.start,
                   children: [
-                    Icon(
-                      _getDeviceIcon(node.type),
-                      color: _getDeviceColor(node.type),
-                      size: 34,
+                    const SizedBox(height: _nodeGraphicTop),
+                    // Selection reads as a glow under the hardware now that
+                    // there is no card border left to thicken.
+                    Container(
+                      padding: const EdgeInsets.all(_nodeGlowPad),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isSelected || isSourceConnect
+                            ? glow.withValues(alpha: 0.10)
+                            : Colors.transparent,
+                        border: Border.all(
+                          color: isSelected || isSourceConnect
+                              ? glow.withValues(alpha: 0.8)
+                              : Colors.transparent,
+                          width: _nodeGlowBorder,
+                        ),
+                        boxShadow: isSelected || isSourceConnect
+                            ? [
+                                BoxShadow(
+                                  color: glow.withValues(alpha: 0.35),
+                                  blurRadius: 16,
+                                  spreadRadius: 1,
+                                ),
+                              ]
+                            : const [],
+                      ),
+                      child: DeviceGraphic(
+                        type: node.type,
+                        size: _nodeGraphicSize,
+                        accent: _getDeviceColor(node.type),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       node.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppTheme.textBright,
-                        fontSize: 11,
+                      style: TextStyle(
+                        color: isSelected
+                            ? AppTheme.primaryCyan
+                            : AppTheme.textBright,
+                        fontSize: 12,
                         fontWeight: FontWeight.bold,
+                        // The card used to supply the contrast behind these
+                        // two lines; without it they need their own.
+                        shadows: const [
+                          Shadow(
+                            color: AppTheme.backgroundMidnight,
+                            blurRadius: 4,
+                          ),
+                        ],
                       ),
                     ),
                     Text(
-                      '${node.interfaces.length} Ports',
+                      _portSummary(node, usedPorts.length),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppTheme.textMuted,
-                        fontSize: 9,
+                        fontSize: 10,
+                        shadows: [
+                          Shadow(
+                            color: AppTheme.backgroundMidnight,
+                            blurRadius: 4,
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -1376,114 +1446,17 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
               ),
             ),
 
-            // PictoBlox-style Port Connector Handle Dots (Left & Right Port Attachments)
-            // Port 0 (Left Side Handle)
-            Positioned(
-              left: -10,
-              top: 35,
-              child: Tooltip(
-                message: node.interfaces.isNotEmpty
-                    ? '${node.interfaces.first.name} (${node.interfaces.first.ip ?? "No IP"})'
-                    : 'Port eth0',
-                child: InkWell(
-                  onTap: () => _handlePortClick(
-                    provider,
-                    node.nodeId,
-                    node.interfaces.isNotEmpty
-                        ? node.interfaces.first.name
-                        : 'eth0',
-                  ),
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: isSourceConnect
-                          ? AppTheme.accentEmerald
-                          : AppTheme.primaryCyan,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: AppTheme.backgroundMidnight,
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color:
-                              (isSourceConnect
-                                      ? AppTheme.accentEmerald
-                                      : AppTheme.primaryCyan)
-                                  .withValues(alpha: 0.6),
-                          blurRadius: 8,
-                          spreadRadius: 1,
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.cable,
-                      color: AppTheme.backgroundMidnight,
-                      size: 10,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            // One socket per interface the device actually has -- even
+            // indices down the left edge, odd indices down the right.
+            ..._buildPortHandles(provider, node, usedPorts),
 
-            // Port 1 (Right Side Handle)
-            Positioned(
-              right: -10,
-              top: 35,
-              child: Tooltip(
-                message: node.interfaces.length > 1
-                    ? '${node.interfaces[1].name} (${node.interfaces[1].ip ?? "No IP"})'
-                    : 'Port eth1',
-                child: InkWell(
-                  onTap: () => _handlePortClick(
-                    provider,
-                    node.nodeId,
-                    node.interfaces.length > 1
-                        ? node.interfaces[1].name
-                        : 'eth1',
-                  ),
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: isSourceConnect
-                          ? AppTheme.accentEmerald
-                          : AppTheme.primaryBlue,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: AppTheme.backgroundMidnight,
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color:
-                              (isSourceConnect
-                                      ? AppTheme.accentEmerald
-                                      : AppTheme.primaryBlue)
-                                  .withValues(alpha: 0.6),
-                          blurRadius: 8,
-                          spreadRadius: 1,
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.cable,
-                      color: AppTheme.backgroundMidnight,
-                      size: 10,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Edit Properties Handle — only once selected, so a plain tap
-            // just highlights the device instead of always popping the
-            // full inspector open.
+            // Edit Properties Handle -- only once selected, so a plain tap
+            // just highlights the device instead of always popping the full
+            // inspector open.
             if (isSelected)
               Positioned(
                 top: -10,
-                left: 35,
+                left: _nodeWidth / 2 - 10,
                 child: Tooltip(
                   message: 'Edit device properties',
                   child: InkWell(
@@ -1501,9 +1474,7 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: AppTheme.primaryCyan.withValues(
-                              alpha: 0.6,
-                            ),
+                            color: AppTheme.primaryCyan.withValues(alpha: 0.6),
                             blurRadius: 8,
                             spreadRadius: 1,
                           ),
@@ -1524,11 +1495,195 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
     );
   }
 
+  /// "2 of 4 ports used" -- and a device with one port now reads "1 port"
+  /// instead of the old "1 Ports".
+  static String _portSummary(DeviceNode node, int usedCount) {
+    final total = node.interfaces.length;
+    final noun = total == 1 ? 'port' : 'ports';
+    if (usedCount == 0) return '$total $noun';
+    return '$usedCount of $total $noun used';
+  }
+
+  /// Cables plugged into [node], described from that device's point of view
+  /// and ordered by its own port names so the list reads down the device.
+  List<AttachedCable> _cablesFor(TopologyProvider provider, DeviceNode node) {
+    final topology = provider.activeTopology;
+    if (topology == null) return const [];
+
+    final labels = {for (final n in topology.nodes) n.nodeId: n.label};
+
+    final cables = <AttachedCable>[];
+    for (final edge in topology.edges) {
+      final isSource = edge.sourceNodeId == node.nodeId;
+      final isTarget = edge.targetNodeId == node.nodeId;
+      if (!isSource && !isTarget) continue;
+
+      final peerId = isSource ? edge.targetNodeId : edge.sourceNodeId;
+      cables.add(
+        AttachedCable(
+          edgeId: edge.edgeId,
+          localInterface: isSource ? edge.sourceInterface : edge.targetInterface,
+          peerLabel: labels[peerId] ?? 'Unknown device',
+          peerInterface: isSource ? edge.targetInterface : edge.sourceInterface,
+          cableType: edge.cableType,
+        ),
+      );
+    }
+
+    cables.sort((a, b) => a.localInterface.compareTo(b.localInterface));
+    return cables;
+  }
+
+  /// Interface names on [nodeId] that already have a cable in them.
+  Set<String> _usedPortsOf(TopologyProvider provider, String nodeId) {
+    final edges = provider.activeTopology?.edges ?? const <CableEdge>[];
+    return {
+      for (final e in edges) ...[
+        if (e.sourceNodeId == nodeId) e.sourceInterface,
+        if (e.targetNodeId == nodeId) e.targetInterface,
+      ],
+    };
+  }
+
+  /// A connector dot per real interface, split down the two sides of the
+  /// device and centred on the artwork rather than on the label.
+  ///
+  /// Previously this was two hardcoded dots on every device, so a one-NIC PC
+  /// offered a second socket that cabled onto an `eth1` it did not have --
+  /// an interface the inspector could never show and the student could never
+  /// address.
+  List<Widget> _buildPortHandles(
+    TopologyProvider provider,
+    DeviceNode node,
+    Set<String> usedPorts,
+  ) {
+    final interfaces = node.interfaces;
+    if (interfaces.isEmpty) return const [];
+
+    final leftCount = (interfaces.length + 1) ~/ 2;
+    final rightCount = interfaces.length ~/ 2;
+    // Four sockets a side only fit if they shrink; two sit comfortably.
+    final handle = leftCount > 2 ? 16.0 : 20.0;
+    final step = handle + 4;
+
+    return [
+      for (var i = 0; i < interfaces.length; i++)
+        _buildPortHandle(
+          provider: provider,
+          node: node,
+          iface: interfaces[i],
+          isRightSide: i.isOdd,
+          // Index within its own column, so both columns stay centred.
+          slot: i ~/ 2,
+          slotsOnSide: i.isOdd ? rightCount : leftCount,
+          handleSize: handle,
+          step: step,
+          inUse: usedPorts.contains(interfaces[i].name),
+        ),
+    ];
+  }
+
+  Widget _buildPortHandle({
+    required TopologyProvider provider,
+    required DeviceNode node,
+    required InterfaceConfig iface,
+    required bool isRightSide,
+    required int slot,
+    required int slotsOnSide,
+    required double handleSize,
+    required double step,
+    required bool inUse,
+  }) {
+    // Centre the column on the artwork, which sits in the upper part of the
+    // node box -- not on the box itself, or the sockets line up with the
+    // label instead of the hardware.
+    final columnHeight = (slotsOnSide - 1) * step + handleSize;
+    final top = _nodeGraphicCenterY - columnHeight / 2 + slot * step;
+
+    final isSourcePort =
+        _connectSourceNodeId == node.nodeId && _connectSourcePort == iface.name;
+    final color = isSourcePort ? AppTheme.accentEmerald : AppTheme.primaryCyan;
+    final filled = inUse || isSourcePort;
+
+    return Positioned(
+      left: isRightSide ? null : -handleSize / 2,
+      right: isRightSide ? -handleSize / 2 : null,
+      top: top,
+      child: Tooltip(
+        message:
+            '${iface.name} · ${iface.ip ?? 'No IP'} · '
+            '${inUse ? 'cable attached' : 'free'}',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(handleSize),
+          onTap: () => _handlePortClick(provider, node, iface.name, inUse),
+          child: Container(
+            width: handleSize,
+            height: handleSize,
+            decoration: BoxDecoration(
+              // Filled means something is plugged in; hollow is an empty
+              // socket, so port occupancy is readable without hovering.
+              color: filled ? color : AppTheme.backgroundMidnight,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: filled ? AppTheme.backgroundMidnight : color,
+                width: 2,
+              ),
+              boxShadow: filled
+                  ? [
+                      BoxShadow(
+                        color: color.withValues(alpha: 0.6),
+                        blurRadius: 8,
+                        spreadRadius: 1,
+                      ),
+                    ]
+                  : const [],
+            ),
+            child: Icon(
+              Icons.cable,
+              color: filled ? AppTheme.backgroundMidnight : color,
+              size: handleSize * 0.5,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   String? _connectSourcePort;
 
   /// Tap-slop in logical pixels below which a pointer-up is treated as a tap
   /// (select) rather than a drag (move).
   static const double _tapSlop = 4.0;
+
+  /// Hit-target box a device occupies on the canvas.
+  static const double _nodeWidth = 112.0;
+
+  /// Tall enough for artwork + label + port summary without the summary
+  /// wrapping onto a second line, which overflowed the old square box as soon
+  /// as a device had cables in it ("1 of 4 ports used").
+  static const double _nodeHeight = 124.0;
+
+  /// Size the device artwork renders at inside that box.
+  static const double _nodeGraphicSize = 56.0;
+
+  /// Padding above the artwork. The column is top-aligned rather than centred
+  /// so the artwork -- and therefore the port sockets and cable endpoints
+  /// anchored to it -- stays put no matter how the labels below it size.
+  static const double _nodeGraphicTop = 8.0;
+
+  /// Ring of space kept around the artwork so the selection glow reads as a
+  /// halo around the device rather than a disc painted over it. Applied
+  /// whether or not the device is selected, so selecting one never nudges the
+  /// artwork (or the sockets anchored to it).
+  static const double _nodeGlowPad = 4.0;
+
+  /// Ring stroke width. A transparent border still takes up its width, so
+  /// this is part of the artwork's offset whether or not it is drawn.
+  static const double _nodeGlowBorder = 1.5;
+
+  /// Vertical centre of the artwork within the box.
+  static const double _nodeGraphicCenterY =
+      _nodeGraphicTop + _nodeGlowBorder + _nodeGlowPad + _nodeGraphicSize / 2;
 
   void _handleNodePointerDown(DeviceNode node, PointerDownEvent event) {
     _draggingNodeId = node.nodeId;
@@ -1620,11 +1775,28 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
     return 'device';
   }
 
+  /// Click-to-cable, one cable per physical port.
+  ///
+  /// The port occupancy check is what stops a one-NIC PC from quietly
+  /// carrying three cables: a real host cannot, and the canvas was letting
+  /// students build topologies their own device list contradicted.
   void _handlePortClick(
     TopologyProvider provider,
-    String nodeId,
+    DeviceNode node,
     String portName,
+    bool inUse,
   ) {
+    final nodeId = node.nodeId;
+
+    if (inUse) {
+      AppNotifier.error(
+        context,
+        '${node.label} $portName already has a cable in it. Free it from the '
+        'device inspector, or pick an empty port.',
+      );
+      return;
+    }
+
     if (_connectSourceNodeId == null) {
       setState(() {
         _connectSourceNodeId = nodeId;
@@ -1691,29 +1863,10 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
       type: type,
       model: model,
       position: Position(x: startX, y: startY),
-      interfaces: _defaultInterfacesFor(type),
+      interfaces: defaultInterfacesFor(type),
     );
 
     provider.addDeviceNode(newNode);
-  }
-
-  /// Port count per device type.
-  ///
-  /// Interfaces deliberately start with NO IP address. Addressing is the thing
-  /// the student is being taught, so pre-filling 192.168.1.x would hand them
-  /// the answer to most of the addressing levels (and quietly put every device
-  /// on the same subnet, which made unrelated levels pass by accident).
-  static List<InterfaceConfig> _defaultInterfacesFor(DeviceType type) {
-    final portCount = switch (type) {
-      DeviceType.pc => 1,
-      DeviceType.server => 1,
-      DeviceType.router => 2,
-      DeviceType.firewall => 2,
-      DeviceType.switchDevice => 4,
-      DeviceType.cloud => 1,
-    };
-
-    return List.generate(portCount, (i) => InterfaceConfig(name: 'eth$i'));
   }
 
   /// Human-friendly, per-type sequential name: PC1, PC2, Router1, ...
@@ -1727,6 +1880,12 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
       DeviceType.switchDevice => 'Switch',
       DeviceType.firewall => 'Firewall',
       DeviceType.cloud => 'Cloud',
+      DeviceType.systemUnit => 'Tower',
+      DeviceType.monitor => 'Monitor',
+      DeviceType.keyboard => 'Keyboard',
+      DeviceType.mouse => 'Mouse',
+      DeviceType.printer => 'Printer',
+      DeviceType.scanner => 'Scanner',
     };
 
     final sameType = existing.where((n) => n.type == type).length;
@@ -1796,15 +1955,19 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
                 ),
                 items: const [
                   DropdownMenuItem(
-                    value: 'Ethernet',
-                    child: Text('Ethernet (Copper)'),
+                    value: cableStraightThrough,
+                    child: Text('Straight-Through (to a switch)'),
                   ),
                   DropdownMenuItem(
-                    value: 'Fiber',
+                    value: cableCrossover,
+                    child: Text('Crossover (like to like)'),
+                  ),
+                  DropdownMenuItem(
+                    value: cableFiber,
                     child: Text('Fiber (Optical)'),
                   ),
                   DropdownMenuItem(
-                    value: 'Serial',
+                    value: cableSerial,
                     child: Text('Serial (WAN Link)'),
                   ),
                 ],
@@ -1839,23 +2002,6 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
     );
   }
 
-  IconData _getDeviceIcon(DeviceType type) {
-    switch (type) {
-      case DeviceType.router:
-        return Icons.router;
-      case DeviceType.switchDevice:
-        return Icons.swap_horiz;
-      case DeviceType.firewall:
-        return Icons.security;
-      case DeviceType.pc:
-        return Icons.desktop_windows;
-      case DeviceType.server:
-        return Icons.dns;
-      case DeviceType.cloud:
-        return Icons.cloud_queue;
-    }
-  }
-
   Color _getDeviceColor(DeviceType type) {
     switch (type) {
       case DeviceType.router:
@@ -1870,6 +2016,18 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
         return Colors.purpleAccent;
       case DeviceType.cloud:
         return Colors.amber;
+      case DeviceType.systemUnit:
+        return AppTheme.primaryBlue;
+      case DeviceType.monitor:
+        return AppTheme.accentEmerald;
+      case DeviceType.keyboard:
+        return Colors.purpleAccent;
+      case DeviceType.mouse:
+        return AppTheme.primaryCyan;
+      case DeviceType.printer:
+        return Colors.orangeAccent;
+      case DeviceType.scanner:
+        return Colors.tealAccent;
     }
   }
 }

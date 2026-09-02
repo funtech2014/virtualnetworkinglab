@@ -101,12 +101,7 @@ class _ManageExercisesTabState extends State<ManageExercisesTab> {
 
   Widget _buildHeader() {
     if (_selectedCourseCode == null) {
-      return const SectionHeader(
-        title: 'Manage Exercises',
-        subtitle:
-            'Lock an assessment to stop new submissions, edit its details, '
-            'or delete it — changes apply to students immediately.',
-      );
+      return const SizedBox.shrink();
     }
 
     return Row(

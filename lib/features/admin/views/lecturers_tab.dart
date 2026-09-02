@@ -402,21 +402,6 @@ class _LecturersTabState extends State<LecturersTab> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Text(
-          'Lecturer Faculty Directory',
-          style: TextStyle(
-            color: AppTheme.textBright,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Lecturers register themselves from the sign-up page. Review '
-          'each application below and assign the courses they teach.',
-          style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
-        ),
-        const SizedBox(height: 24),
 
         // Pending approvals — surfaced above the roster, since this is the
         // queue that actually needs the admin's attention.

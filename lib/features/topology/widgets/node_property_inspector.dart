@@ -4,6 +4,26 @@ import 'package:flutter/services.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/enums/app_enums.dart';
 import '../../../data/models/topology_model.dart';
+import 'cable_painter.dart';
+import 'device_graphic.dart';
+
+/// One cable attached to the inspected device, described in the same terms
+/// the student sees on the canvas rather than in raw node ids.
+class AttachedCable {
+  const AttachedCable({
+    required this.edgeId,
+    required this.localInterface,
+    required this.peerLabel,
+    required this.peerInterface,
+    required this.cableType,
+  });
+
+  final String edgeId;
+  final String localInterface;
+  final String peerLabel;
+  final String peerInterface;
+  final String cableType;
+}
 
 /// Side-panel inspector for the selected device.
 ///
@@ -25,10 +45,18 @@ class NodePropertyInspector extends StatefulWidget {
     required this.onNodeChanged,
     required this.onClose,
     this.onDeleteNode,
+    this.cables = const [],
+    this.onDeleteCable,
     this.width = 320,
   });
 
   final DeviceNode node;
+
+  /// Cables currently plugged into this device, in port order.
+  final List<AttachedCable> cables;
+
+  /// Unplugs one cable by edge id. Null hides the section's delete controls.
+  final ValueChanged<String>? onDeleteCable;
 
   /// Called with the fully-updated node whenever the student commits a change.
   final ValueChanged<DeviceNode> onNodeChanged;
@@ -81,6 +109,8 @@ class _NodePropertyInspectorState extends State<NodePropertyInspector> {
                 _buildDeviceSection(),
                 const SizedBox(height: 16),
                 _buildInterfacesSection(),
+                const SizedBox(height: 16),
+                _buildCablesSection(),
                 if (_isFirewall) ...[
                   const SizedBox(height: 16),
                   _buildAclSection(),
@@ -105,12 +135,105 @@ class _NodePropertyInspectorState extends State<NodePropertyInspector> {
     );
   }
 
+  /// Cabling attached to this device, with a way to unplug it.
+  ///
+  /// One cable per port is enforced on the canvas, so this list is also the
+  /// escape hatch: a student who cabled the wrong port frees it here instead
+  /// of deleting the whole device.
+  Widget _buildCablesSection() {
+    final cables = widget.cables;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'CABLES (${cables.length})',
+          style: const TextStyle(
+            color: AppTheme.primaryCyan,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 1.1,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (cables.isEmpty)
+          const Text(
+            'Nothing plugged in yet. Click a port socket on this device, then '
+            'a socket on another device, to run a cable.',
+            style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+          )
+        else
+          for (final cable in cables)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: cableColorForType(cable.cableType)
+                      .withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.cable,
+                    size: 16,
+                    color: cableColorForType(cable.cableType),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${cable.localInterface} \u2192 '
+                          '${cable.peerLabel} ${cable.peerInterface}',
+                          style: const TextStyle(
+                            color: AppTheme.textBright,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          cable.cableType,
+                          style: const TextStyle(
+                            color: AppTheme.textMuted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (widget.onDeleteCable != null)
+                    IconButton(
+                      tooltip: 'Unplug this cable',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(
+                        Icons.link_off,
+                        size: 18,
+                        color: Colors.redAccent,
+                      ),
+                      onPressed: () => widget.onDeleteCable!(cable.edgeId),
+                    ),
+                ],
+              ),
+            ),
+      ],
+    );
+  }
+
   Widget _buildHeader() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Row(
         children: [
-          Icon(_iconForType(widget.node.type), color: AppTheme.primaryCyan),
+          DeviceGraphic(
+            type: widget.node.type,
+            size: 28,
+            accent: AppTheme.primaryCyan,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -447,22 +570,6 @@ class _NodePropertyInspectorState extends State<NodePropertyInspector> {
     );
   }
 
-  static IconData _iconForType(DeviceType type) {
-    switch (type) {
-      case DeviceType.router:
-        return Icons.router;
-      case DeviceType.switchDevice:
-        return Icons.lan;
-      case DeviceType.firewall:
-        return Icons.security;
-      case DeviceType.pc:
-        return Icons.computer;
-      case DeviceType.server:
-        return Icons.dns;
-      case DeviceType.cloud:
-        return Icons.cloud;
-    }
-  }
 }
 
 /// Accepts an empty value (field not yet filled in) or a dotted-quad IPv4.

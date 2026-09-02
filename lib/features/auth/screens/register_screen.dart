@@ -258,7 +258,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                       // Matriculation Number — students only. A lecturer
                       // has no matric number, and validating an empty field
-                      // against the NT-YYYY-XXXXX pattern would block every
+                      // against the matric pattern would block every
                       // lecturer signup on a field that doesn't apply to them.
                       if (_selectedRole == UserRole.student) ...[
                         TextFormField(
@@ -266,7 +266,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           style: const TextStyle(color: AppTheme.textBright),
                           decoration: const InputDecoration(
                             labelText: 'Matriculation Number',
-                            hintText: 'NT20010100001',
+                            hintText: 'NT20240111512 or CS20190304232',
                             prefixIcon: Icon(
                               Icons.verified_user,
                               color: AppTheme.primaryCyan,
@@ -275,7 +275,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           validator: (val) {
                             if (val == null ||
                                 !Validators.isValidMatricNumber(val.trim())) {
-                              return 'Invalid format. Must match NT-YYYY-XXXXX (e.g. NT20010100001)';
+                              return 'Invalid format. Use your department prefix + year + sequence (e.g. NT20240111512, CS20190304232)';
                             }
                             return null;
                           },

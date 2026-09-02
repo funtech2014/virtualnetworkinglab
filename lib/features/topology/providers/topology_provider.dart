@@ -221,6 +221,28 @@ class TopologyProvider extends ChangeNotifier {
     saveCurrentCanvas();
   }
 
+  /// Removes a single cable, leaving both devices in place.
+  ///
+  /// Until this existed the only way to get rid of a cable was to delete one
+  /// of the devices it ran between, which is why a mis-cabled port could
+  /// never be freed.
+  void deleteEdge(String edgeId) {
+    if (_activeTopology == null) return;
+
+    final updatedEdges = _activeTopology!.edges
+        .where((e) => e.edgeId != edgeId)
+        .toList();
+    if (updatedEdges.length == _activeTopology!.edges.length) return;
+
+    _activeTopology = _activeTopology!.copyWith(
+      edges: updatedEdges,
+      updatedAt: DateTime.now(),
+    );
+
+    notifyListeners();
+    saveCurrentCanvas();
+  }
+
   /// Removes a device node and all attached cable connections
   void deleteNode(String nodeId) {
     if (_activeTopology == null) return;

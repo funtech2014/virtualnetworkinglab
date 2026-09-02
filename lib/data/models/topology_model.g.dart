@@ -98,6 +98,12 @@ const _$DeviceTypeEnumMap = {
   DeviceType.pc: 'pc',
   DeviceType.server: 'server',
   DeviceType.cloud: 'cloud',
+  DeviceType.systemUnit: 'system_unit',
+  DeviceType.monitor: 'monitor',
+  DeviceType.keyboard: 'keyboard',
+  DeviceType.mouse: 'mouse',
+  DeviceType.printer: 'printer',
+  DeviceType.scanner: 'scanner',
 };
 
 _$CableEdgeImpl _$$CableEdgeImplFromJson(Map<String, dynamic> json) =>

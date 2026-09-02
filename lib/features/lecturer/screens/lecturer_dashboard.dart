@@ -10,20 +10,35 @@ import '../widgets/lecturer_sidebar.dart';
 
 /// Lecturer Portal Master Layout Shell & Tab Controller
 class LecturerDashboard extends StatefulWidget {
-  const LecturerDashboard({super.key});
+  const LecturerDashboard({super.key, this.initialTabIndex = 0});
+
+  /// Which tab to open on, from `/lecturer-dashboard?tab=N`.
+  ///
+  /// The student dashboard has always been deep-linkable this way; the
+  /// lecturer one was reachable only by opening the drawer and tapping, so a
+  /// link to "the authoring form" could not be written down, bookmarked, or
+  /// returned to after a reload.
+  final int initialTabIndex;
 
   @override
   State<LecturerDashboard> createState() => _LecturerDashboardState();
 }
 
 class _LecturerDashboardState extends State<LecturerDashboard> {
-  int _selectedIndex = 0;
+  late int _selectedIndex = widget.initialTabIndex.clamp(0, 3);
 
   final List<String> _tabTitles = [
     'Faculty Class Analytics Hub',
-    'Lab Exercise Authoring Wizard',
-    'Submissions & Grading Center',
+    'Author New Lab Exercise',
+    'Student Results',
     'Manage Exercises',
+  ];
+
+  final List<String> _tabSubtitles = [
+    '',
+    'Build the correct network on the solution canvas, write the instructions students will follow, and publish. Submissions are graded against the topology you design here.',
+    'Every course assessment submission, graded automatically the moment a student submits — nothing here needs manual scoring.',
+    'Lock an assessment to stop new submissions, edit its details, or delete it — changes apply to students immediately.',
   ];
 
   void _onTabSelected(int index) {
@@ -77,15 +92,35 @@ class _LecturerDashboardState extends State<LecturerDashboard> {
                     ),
                     child: Row(
                       children: [
-                        Text(
-                          _tabTitles[_selectedIndex],
-                          style: const TextStyle(
-                            color: AppTheme.textBright,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                _tabTitles[_selectedIndex],
+                                style: const TextStyle(
+                                  color: AppTheme.textBright,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              if (_tabSubtitles[_selectedIndex].isNotEmpty)
+                                const SizedBox(height: 2),
+                              if (_tabSubtitles[_selectedIndex].isNotEmpty)
+                                Text(
+                                  _tabSubtitles[_selectedIndex],
+                                  style: const TextStyle(
+                                    color: AppTheme.textMuted,
+                                    fontSize: 12,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 16),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,

@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../constants/app_constants.dart';
 import '../enums/app_enums.dart';
 import '../../data/models/topology_model.dart';
+import '../utils/device_ports.dart';
+import '../../features/topology/services/cable_rules.dart';
 
 /// Free Practice Level Bootstrapping Service for VirtuaNetLab
 ///
@@ -58,7 +60,7 @@ class PracticeLevelSeedService implements IPracticeLevelSeedService {
   /// would have reached an existing project. Version 3 grew the set again,
   /// to 20, and restored the original levels 1–4 that version 2 had
   /// renamed out from under students mid-progression.
-  static const int seedVersion = 3;
+  static const int seedVersion = 6;
 
   /// Marks a level as still being the untouched seeded copy. A level whose
   /// `authorUid` is anything else has been taken over by a real lecturer
@@ -213,6 +215,10 @@ class PracticeLevelSeedService implements IPracticeLevelSeedService {
 
     await exerciseRef.collection('private').doc('solution_key').set({
       'solutionTopologyId': solutionTopologyId,
+      // Empty means "grade whatever the answer key configures" — the
+      // criteria map is an opt-out, not an opt-in (see ConfigGrader). Levels
+      // 1-20 configure nothing and so stay graded on cabling alone; 21 and up
+      // carry addressing, VLANs and ACLs and are graded on them.
       'targetCriteria': const <String, dynamic>{},
       'updatedAt': now.toIso8601String(),
     });
@@ -259,48 +265,163 @@ class _SeedLevel {
   final List<DeviceNode> nodes;
   final List<CableEdge> edges;
 
-  const _SeedLevel({
+  _SeedLevel({
     required this.practiceLevel,
     required this.title,
     required this.description,
     required this.difficulty,
     required this.nodes,
-    required this.edges,
+    required List<_Link> links,
+  }) : edges = _allocatePorts(nodes, links);
+}
+
+/// A cable in a seed level, written as "these two devices, over this medium".
+///
+/// Which physical port each end lands on is allocated by [_allocatePorts]
+/// rather than written out here — a level author cares that Switch1 uplinks to
+/// Router1, not that it happens to be the switch's fourth port.
+class _Link {
+  const _Link(
+    this.edgeId,
+    this.from,
+    this.to, {
+    this.cableType,
+    this.fromPort,
+    this.toPort,
   });
+
+  final String edgeId;
+  final String from;
+  final String to;
+
+  /// Named ports, for the desk levels where *which socket* is the whole
+  /// answer. Null on network links, where the next free port is fine and the
+  /// grader never looks at interface names anyway.
+  final String? fromPort;
+  final String? toPort;
+
+  /// Fiber or serial where the level is teaching the medium; null for copper,
+  /// where the pinout follows from what is at each end and is filled in by
+  /// [_allocatePorts] rather than written out per level.
+  final String? cableType;
+}
+
+/// Turns [links] into real cables, giving each end the next free port on its
+/// device.
+///
+/// Every seed edge used to be written as eth0-to-eth0, which meant an answer
+/// key for a five-cable switch had five cables in the same socket -- a build
+/// the canvas now refuses to let a student make, and one the segment model
+/// reads as a single port. Allocating ports here keeps every answer key to the
+/// same physical rules the student is held to.
+List<CableEdge> _allocatePorts(List<DeviceNode> nodes, List<_Link> links) {
+  final portsByNode = {for (final n in nodes) n.nodeId: n.interfaces};
+  final nextFree = <String, int>{};
+
+  String take(String nodeId, String edgeId) {
+    final ports = portsByNode[nodeId];
+    assert(ports != null, 'Seed link $edgeId references unknown node $nodeId');
+    final index = nextFree[nodeId] ?? 0;
+    nextFree[nodeId] = index + 1;
+    assert(
+      ports == null || index < ports.length,
+      'Seed link $edgeId needs port ${index + 1} on $nodeId, which only has '
+      '${ports.length} -- raise the port count in device_ports.dart or use '
+      'another device.',
+    );
+    return (ports == null || index >= ports.length)
+        ? 'eth$index'
+        : ports[index].name;
+  }
+
+  final typeById = {for (final n in nodes) n.nodeId: n.type};
+
+  /// Copper links get the pinout their two ends call for — straight-through
+  /// into a switch, crossover between like devices — so no level author has
+  /// to remember the rule, and no answer key can quietly contradict the one
+  /// the student is graded against.
+  String cableFor(_Link link) {
+    if (link.cableType != null) return link.cableType!;
+    final from = typeById[link.from];
+    final to = typeById[link.to];
+    if (from == null || to == null) return cableStraightThrough;
+    return expectedCopperCable(from, to);
+  }
+
+  return [
+    for (final link in links)
+      CableEdge(
+        edgeId: link.edgeId,
+        sourceNodeId: link.from,
+        sourceInterface: link.fromPort ?? take(link.from, link.edgeId),
+        targetNodeId: link.to,
+        targetInterface: link.toPort ?? take(link.to, link.edgeId),
+        cableType: cableFor(link),
+      ),
+  ];
 }
 
 DeviceNode _node(String id, String label, DeviceType type, double x, double y) {
-  final portCount = switch (type) {
-    DeviceType.pc => 1,
-    DeviceType.server => 1,
-    DeviceType.router => 2,
-    DeviceType.firewall => 2,
-    DeviceType.switchDevice => 4,
-    DeviceType.cloud => 1,
-  };
-
   return DeviceNode(
     nodeId: id,
     label: label,
     type: type,
     model: 'Generic',
     position: Position(x: x, y: y),
-    interfaces: List.generate(portCount, (i) => InterfaceConfig(name: 'eth$i')),
+    interfaces: defaultInterfacesFor(type),
   );
 }
 
-CableEdge _edge(String id, String from, String to, {String cableType = 'Ethernet'}) {
-  return CableEdge(
-    edgeId: id,
-    sourceNodeId: from,
-    sourceInterface: 'eth0',
-    targetNodeId: to,
-    targetInterface: 'eth0',
-    cableType: cableType,
+_Link _link(String id, String from, String to, {String? cableType}) =>
+    _Link(id, from, to, cableType: cableType);
+
+/// A peripheral plugged into a named socket on the tower.
+_Link _plug(String id, String from, String fromPort, String to, String toPort) =>
+    _Link(id, from, to, fromPort: fromPort, toPort: toPort);
+
+/// A seed node with some of its ports configured, for a level whose answer key
+/// grades configuration and not just cabling.
+///
+/// [ports] maps a port index to the settings the key expects on it; every other
+/// port keeps its default (no address, administratively up, untagged). Port
+/// indexes match the order [_allocatePorts] hands them out, which is the order
+/// the level's links are written in — so a router's first link is eth0, its
+/// second eth1, and the addresses here have to follow that order.
+DeviceNode _cfgNode(
+  String id,
+  String label,
+  DeviceType type,
+  double x,
+  double y, {
+  Map<int, InterfaceConfig> ports = const {},
+  bool ospfEnabled = false,
+}) {
+  final base = defaultInterfacesFor(type);
+  return DeviceNode(
+    nodeId: id,
+    label: label,
+    type: type,
+    model: 'Generic',
+    position: Position(x: x, y: y),
+    interfaces: [
+      for (var i = 0; i < base.length; i++)
+        if (ports[i] case final configured?)
+          configured.copyWith(name: base[i].name)
+        else
+          base[i],
+    ],
+    ospfEnabled: ospfEnabled,
   );
 }
 
-/// The 20-level Free Practice curriculum.
+/// An addressed port, written the way a task brief writes one.
+InterfaceConfig _ip(String ip, String mask, {String? gateway, int? vlan}) =>
+    InterfaceConfig(name: 'eth0', ip: ip, subnet: mask, gateway: gateway, vlan: vlan);
+
+/// An access port assigned to a VLAN, carrying no address of its own.
+InterfaceConfig _vlan(int id) => InterfaceConfig(name: 'eth0', vlan: id);
+
+/// The Free Practice curriculum.
 ///
 /// Levels 1–4 are the original starter set, kept exactly as they were —
 /// students partway through them keep their progress and see the same
@@ -313,13 +434,20 @@ CableEdge _edge(String id, String from, String to, {String cableType = 'Ethernet
 /// progression, where Layer 2 switching (VLANs, trunking, spanning tree)
 /// is taught before IP connectivity, static routing and edge/WAN topics.
 ///
-/// Every level is graded on physical build only — devices placed and cables
-/// drawn, including the cable medium — because that is all `TopologyGrader`
-/// inspects. So each level differs from the one before it in *topology*, not
-/// in configuration: a level whose only difference was "now assign VLAN 10"
-/// would be ungradeable here and is deliberately not in the set. The
-/// addressing/VLAN theory each level is teaching lives in its description,
-/// which the canvas shows as the task brief.
+/// ## Two kinds of level
+///
+/// **1–20 are cabling levels.** Their answer keys carry no configuration, so
+/// they are graded on the physical build alone — devices placed and cables
+/// drawn, including the medium. Each differs from the last in *topology*.
+///
+/// **21 and up are configuration levels.** Their answer keys carry addressing,
+/// VLANs and ACLs, and `ConfigGrader` grades the student's canvas against
+/// them: the subnet plan, the gateways, the VLAN assignment, the firewall
+/// rule. They reuse deliberately simple shapes — the difficulty is in the
+/// configuration, not in the cabling, which the first twenty already taught.
+///
+/// What a level grades is decided entirely by what its answer key configures,
+/// so adding an addressed level is a matter of writing the addresses here.
 ///
 /// Titles are the bare topic — no "Level N:" prefix. The level number is
 /// rendered as its own badge on every card and tile, so putting it in the
@@ -330,15 +458,18 @@ final List<_SeedLevel> _starterLevels = [
     title: 'Connect Two PCs',
     description:
         'The smallest possible network. Drag two PCs onto the canvas and '
-        'join them with a single Ethernet cable, then press Check '
-        'Connection. Two directly cabled hosts on the same subnet can talk '
-        'without any switch or router at all.',
+        'join them with a single copper cable, then press Check Connection. '
+        'Two directly cabled hosts on the same subnet can talk without any '
+        'switch or router at all — but both PCs transmit on the same pins, '
+        'so this one link needs a Crossover cable to swap the pairs over. '
+        'Straight-through would leave both of them shouting into the '
+        "other's mouth.",
     difficulty: DifficultyLevel.beginner,
     nodes: [
       _node('pc1', 'PC1', DeviceType.pc, 140, 200),
       _node('pc2', 'PC2', DeviceType.pc, 460, 200),
     ],
-    edges: [_edge('e1', 'pc1', 'pc2')],
+    links: [_link('e1', 'pc1', 'pc2')],
   ),
   _SeedLevel(
     practiceLevel: 2,
@@ -355,10 +486,10 @@ final List<_SeedLevel> _starterLevels = [
       _node('pc3', 'PC3', DeviceType.pc, 140, 520),
       _node('sw1', 'Switch1', DeviceType.switchDevice, 460, 320),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'pc3', 'sw1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'pc3', 'sw1'),
     ],
   ),
   _SeedLevel(
@@ -367,7 +498,9 @@ final List<_SeedLevel> _starterLevels = [
     description:
         'A switch only moves frames inside one subnet. Cable PC1 and PC2 to '
         'Switch1, then uplink Switch1 to Router1 — the default gateway every '
-        'host sends off-subnet traffic to.',
+        'host sends off-subnet traffic to. All three links are '
+        'Straight-Through: a router is a host as far as the wiring is '
+        'concerned, so it cables into a switch exactly the way a PC does.',
     difficulty: DifficultyLevel.beginner,
     nodes: [
       _node('pc1', 'PC1', DeviceType.pc, 140, 140),
@@ -375,10 +508,10 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw1', 'Switch1', DeviceType.switchDevice, 440, 240),
       _node('r1', 'Router1', DeviceType.router, 740, 240),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'sw1', 'r1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'sw1', 'r1'),
     ],
   ),
   _SeedLevel(
@@ -397,11 +530,11 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw1', 'Switch1', DeviceType.switchDevice, 440, 320),
       _node('r1', 'Router1', DeviceType.router, 740, 320),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'srv1', 'sw1'),
-      _edge('e4', 'sw1', 'r1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'srv1', 'sw1'),
+      _link('e4', 'sw1', 'r1'),
     ],
   ),
   _SeedLevel(
@@ -422,13 +555,13 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw2', 'Switch2', DeviceType.switchDevice, 440, 570),
       _node('r1', 'Router1', DeviceType.router, 760, 380),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'pc3', 'sw2'),
-      _edge('e4', 'pc4', 'sw2'),
-      _edge('e5', 'sw1', 'r1'),
-      _edge('e6', 'sw2', 'r1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'pc3', 'sw2'),
+      _link('e4', 'pc4', 'sw2'),
+      _link('e5', 'sw1', 'r1'),
+      _link('e6', 'sw2', 'r1'),
     ],
   ),
   _SeedLevel(
@@ -447,11 +580,11 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw2', 'Switch2', DeviceType.switchDevice, 440, 270),
       _node('r1', 'Router1', DeviceType.router, 1000, 270),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw2'),
-      _edge('e2', 'pc2', 'sw2'),
-      _edge('e3', 'sw2', 'sw1'),
-      _edge('e4', 'sw1', 'r1'),
+    links: [
+      _link('e1', 'pc1', 'sw2'),
+      _link('e2', 'pc2', 'sw2'),
+      _link('e3', 'sw2', 'sw1'),
+      _link('e4', 'sw1', 'r1'),
     ],
   ),
   _SeedLevel(
@@ -471,11 +604,11 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw3', 'Switch3', DeviceType.switchDevice, 880, 280),
       _node('r1', 'Router1', DeviceType.router, 1120, 280),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'sw1', 'sw2'),
-      _edge('e3', 'sw2', 'sw3'),
-      _edge('e4', 'sw3', 'r1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'sw1', 'sw2'),
+      _link('e3', 'sw2', 'sw3'),
+      _link('e4', 'sw3', 'r1'),
     ],
   ),
   _SeedLevel(
@@ -495,12 +628,12 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw1', 'Switch1', DeviceType.switchDevice, 420, 320),
       _node('r1', 'Router1', DeviceType.router, 420, 560),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'srv1', 'sw1'),
-      _edge('e3', 'srv2', 'sw1'),
-      _edge('e4', 'srv3', 'sw1'),
-      _edge('e5', 'sw1', 'r1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'srv1', 'sw1'),
+      _link('e3', 'srv2', 'sw1'),
+      _link('e4', 'srv3', 'sw1'),
+      _link('e5', 'sw1', 'r1'),
     ],
   ),
   _SeedLevel(
@@ -520,12 +653,12 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw2', 'Switch2', DeviceType.switchDevice, 440, 500),
       _node('sw3', 'Switch3', DeviceType.switchDevice, 760, 320),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw2'),
-      _edge('e3', 'sw1', 'sw2'),
-      _edge('e4', 'sw2', 'sw3'),
-      _edge('e5', 'sw3', 'sw1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw2'),
+      _link('e3', 'sw1', 'sw2'),
+      _link('e4', 'sw2', 'sw3'),
+      _link('e5', 'sw3', 'sw1'),
     ],
   ),
   _SeedLevel(
@@ -544,12 +677,12 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw1', 'Switch1', DeviceType.switchDevice, 440, 140),
       _node('sw2', 'Switch2', DeviceType.switchDevice, 440, 480),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw2'),
-      _edge('e3', 'sw1', 'sw2'),
-      _edge('e4', 'srv1', 'sw1'),
-      _edge('e5', 'srv1', 'sw2'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw2'),
+      _link('e3', 'sw1', 'sw2'),
+      _link('e4', 'srv1', 'sw1'),
+      _link('e5', 'srv1', 'sw2'),
     ],
   ),
   _SeedLevel(
@@ -569,11 +702,11 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw2', 'Switch2', DeviceType.switchDevice, 760, 270),
       _node('r1', 'Router1', DeviceType.router, 1040, 270),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'sw1', 'sw2', cableType: 'Fiber'),
-      _edge('e4', 'sw2', 'r1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'sw1', 'sw2', cableType: 'Fiber'),
+      _link('e4', 'sw2', 'r1'),
     ],
   ),
   _SeedLevel(
@@ -593,12 +726,12 @@ final List<_SeedLevel> _starterLevels = [
       _node('sw1', 'Switch1', DeviceType.switchDevice, 480, 370),
       _node('r1', 'Router1', DeviceType.router, 800, 370),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'pc3', 'sw1'),
-      _edge('e4', 'pc4', 'sw1'),
-      _edge('e5', 'sw1', 'r1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'pc3', 'sw1'),
+      _link('e4', 'pc4', 'sw1'),
+      _link('e5', 'sw1', 'r1'),
     ],
   ),
   _SeedLevel(
@@ -617,11 +750,11 @@ final List<_SeedLevel> _starterLevels = [
       _node('r1', 'Router1', DeviceType.router, 740, 270),
       _node('cloud1', 'Cloud1', DeviceType.cloud, 1020, 270),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'sw1', 'r1'),
-      _edge('e4', 'r1', 'cloud1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'sw1', 'r1'),
+      _link('e4', 'r1', 'cloud1'),
     ],
   ),
   _SeedLevel(
@@ -641,12 +774,12 @@ final List<_SeedLevel> _starterLevels = [
       _node('r1', 'Router1', DeviceType.router, 980, 270),
       _node('cloud1', 'Cloud1', DeviceType.cloud, 1240, 270),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'sw1', 'fw1'),
-      _edge('e4', 'fw1', 'r1'),
-      _edge('e5', 'r1', 'cloud1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'sw1', 'fw1'),
+      _link('e4', 'fw1', 'r1'),
+      _link('e5', 'r1', 'cloud1'),
     ],
   ),
   _SeedLevel(
@@ -668,13 +801,13 @@ final List<_SeedLevel> _starterLevels = [
       _node('r1', 'Router1', DeviceType.router, 980, 270),
       _node('cloud1', 'Cloud1', DeviceType.cloud, 1240, 270),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'sw1', 'fw1'),
-      _edge('e4', 'fw1', 'srv1'),
-      _edge('e5', 'fw1', 'r1'),
-      _edge('e6', 'r1', 'cloud1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'sw1', 'fw1'),
+      _link('e4', 'fw1', 'srv1'),
+      _link('e5', 'fw1', 'r1'),
+      _link('e6', 'r1', 'cloud1'),
     ],
   ),
   _SeedLevel(
@@ -695,12 +828,12 @@ final List<_SeedLevel> _starterLevels = [
       _node('r1', 'Router1', DeviceType.router, 720, 160),
       _node('r2', 'Router2', DeviceType.router, 720, 500),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'sw1', 'r1'),
-      _edge('e3', 'pc2', 'sw2'),
-      _edge('e4', 'sw2', 'r2'),
-      _edge('e5', 'r1', 'r2', cableType: 'Serial'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'sw1', 'r1'),
+      _link('e3', 'pc2', 'sw2'),
+      _link('e4', 'sw2', 'r2'),
+      _link('e5', 'r1', 'r2', cableType: 'Serial'),
     ],
   ),
   _SeedLevel(
@@ -724,15 +857,15 @@ final List<_SeedLevel> _starterLevels = [
       _node('r2', 'Router2', DeviceType.router, 680, 120),
       _node('r3', 'Router3', DeviceType.router, 680, 520),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'sw1', 'r1'),
-      _edge('e3', 'pc2', 'sw2'),
-      _edge('e4', 'sw2', 'r2'),
-      _edge('e5', 'pc3', 'sw3'),
-      _edge('e6', 'sw3', 'r3'),
-      _edge('e7', 'r1', 'r2', cableType: 'Serial'),
-      _edge('e8', 'r1', 'r3', cableType: 'Serial'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'sw1', 'r1'),
+      _link('e3', 'pc2', 'sw2'),
+      _link('e4', 'sw2', 'r2'),
+      _link('e5', 'pc3', 'sw3'),
+      _link('e6', 'sw3', 'r3'),
+      _link('e7', 'r1', 'r2', cableType: 'Serial'),
+      _link('e8', 'r1', 'r3', cableType: 'Serial'),
     ],
   ),
   _SeedLevel(
@@ -753,13 +886,13 @@ final List<_SeedLevel> _starterLevels = [
       _node('r2', 'Router2', DeviceType.router, 760, 480),
       _node('cloud1', 'Cloud1', DeviceType.cloud, 1060, 320),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'sw1', 'r1'),
-      _edge('e4', 'sw1', 'r2'),
-      _edge('e5', 'r1', 'cloud1'),
-      _edge('e6', 'r2', 'cloud1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'sw1', 'r1'),
+      _link('e4', 'sw1', 'r2'),
+      _link('e5', 'r1', 'cloud1'),
+      _link('e6', 'r2', 'cloud1'),
     ],
   ),
   _SeedLevel(
@@ -783,15 +916,15 @@ final List<_SeedLevel> _starterLevels = [
       _node('r1', 'Router1', DeviceType.router, 1020, 380),
       _node('cloud1', 'Cloud1', DeviceType.cloud, 1280, 380),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'pc3', 'sw2'),
-      _edge('e4', 'pc4', 'sw2'),
-      _edge('e5', 'sw1', 'sw3', cableType: 'Fiber'),
-      _edge('e6', 'sw2', 'sw3', cableType: 'Fiber'),
-      _edge('e7', 'sw3', 'r1'),
-      _edge('e8', 'r1', 'cloud1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'pc3', 'sw2'),
+      _link('e4', 'pc4', 'sw2'),
+      _link('e5', 'sw1', 'sw3', cableType: 'Fiber'),
+      _link('e6', 'sw2', 'sw3', cableType: 'Fiber'),
+      _link('e7', 'sw3', 'r1'),
+      _link('e8', 'r1', 'cloud1'),
     ],
   ),
   _SeedLevel(
@@ -816,16 +949,456 @@ final List<_SeedLevel> _starterLevels = [
       _node('r1', 'Router1', DeviceType.router, 1300, 360),
       _node('cloud1', 'Cloud1', DeviceType.cloud, 1560, 360),
     ],
-    edges: [
-      _edge('e1', 'pc1', 'sw1'),
-      _edge('e2', 'pc2', 'sw1'),
-      _edge('e3', 'pc3', 'sw2'),
-      _edge('e4', 'sw1', 'sw3', cableType: 'Fiber'),
-      _edge('e5', 'sw2', 'sw3', cableType: 'Fiber'),
-      _edge('e6', 'sw3', 'fw1'),
-      _edge('e7', 'fw1', 'srv1'),
-      _edge('e8', 'fw1', 'r1'),
-      _edge('e9', 'r1', 'cloud1'),
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'pc3', 'sw2'),
+      _link('e4', 'sw1', 'sw3', cableType: 'Fiber'),
+      _link('e5', 'sw2', 'sw3', cableType: 'Fiber'),
+      _link('e6', 'sw3', 'fw1'),
+      _link('e7', 'fw1', 'srv1'),
+      _link('e8', 'fw1', 'r1'),
+      _link('e9', 'r1', 'cloud1'),
+    ],
+  ),
+  // ---------------------------------------------------------------------
+  // Configuration levels. Shapes stay simple on purpose: what is being
+  // graded from here on is what the student types into the property
+  // inspector, not how many boxes they can wire together.
+  // ---------------------------------------------------------------------
+  _SeedLevel(
+    practiceLevel: 21,
+    title: 'Address the Star',
+    description:
+        'Cabling alone does not make a network. Wire PC1, PC2 and PC3 to '
+        'Switch1, then give each one an address in 192.168.10.0/24 with the '
+        'mask 255.255.255.0. Any host address in that range will do — .11, '
+        '.12 and .13 are the conventional choice — but .0 is the network '
+        'itself and .255 is the broadcast address, so neither can belong to '
+        'a host.',
+    difficulty: DifficultyLevel.beginner,
+    nodes: [
+      _cfgNode(
+        'pc1',
+        'PC1',
+        DeviceType.pc,
+        140,
+        120,
+        ports: {0: _ip('192.168.10.11', '255.255.255.0')},
+      ),
+      _cfgNode(
+        'pc2',
+        'PC2',
+        DeviceType.pc,
+        140,
+        320,
+        ports: {0: _ip('192.168.10.12', '255.255.255.0')},
+      ),
+      _cfgNode(
+        'pc3',
+        'PC3',
+        DeviceType.pc,
+        140,
+        520,
+        ports: {0: _ip('192.168.10.13', '255.255.255.0')},
+      ),
+      _node('sw1', 'Switch1', DeviceType.switchDevice, 460, 320),
+    ],
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'pc3', 'sw1'),
+    ],
+  ),
+  _SeedLevel(
+    practiceLevel: 22,
+    title: 'Give the LAN a Gateway',
+    description:
+        'A host can only talk inside its own subnet unless it knows where to '
+        'send everything else. Build PC1 and PC2 into Switch1 and uplink it '
+        'to Router1. Address the LAN 192.168.20.0/24, put the router on '
+        '192.168.20.1, and set that same address as the default gateway on '
+        'both PCs. A gateway outside the host subnet is unreachable, which '
+        'is the most common way this is got wrong.',
+    difficulty: DifficultyLevel.beginner,
+    nodes: [
+      _cfgNode(
+        'pc1',
+        'PC1',
+        DeviceType.pc,
+        140,
+        140,
+        ports: {
+          0: _ip('192.168.20.11', '255.255.255.0', gateway: '192.168.20.1'),
+        },
+      ),
+      _cfgNode(
+        'pc2',
+        'PC2',
+        DeviceType.pc,
+        140,
+        340,
+        ports: {
+          0: _ip('192.168.20.12', '255.255.255.0', gateway: '192.168.20.1'),
+        },
+      ),
+      _node('sw1', 'Switch1', DeviceType.switchDevice, 440, 240),
+      _cfgNode(
+        'r1',
+        'Router1',
+        DeviceType.router,
+        740,
+        240,
+        ports: {0: _ip('192.168.20.1', '255.255.255.0')},
+      ),
+    ],
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'sw1', 'r1'),
+    ],
+  ),
+  _SeedLevel(
+    practiceLevel: 23,
+    title: 'Two Subnets, One Router',
+    description:
+        'Each router interface is the boundary of its own subnet. Build two '
+        'LANs — PC1 on Switch1, PC2 on Switch2 — and uplink both switches to '
+        'Router1. Address the first 10.10.1.0/24 and the second '
+        '10.10.2.0/24, giving each router interface the .1 of its own side '
+        'and pointing each PC at the router on its own side. Address them '
+        'both in one subnet and the router has nothing to route between.',
+    difficulty: DifficultyLevel.intermediate,
+    nodes: [
+      _cfgNode(
+        'pc1',
+        'PC1',
+        DeviceType.pc,
+        140,
+        140,
+        ports: {0: _ip('10.10.1.11', '255.255.255.0', gateway: '10.10.1.1')},
+      ),
+      _cfgNode(
+        'pc2',
+        'PC2',
+        DeviceType.pc,
+        140,
+        480,
+        ports: {0: _ip('10.10.2.11', '255.255.255.0', gateway: '10.10.2.1')},
+      ),
+      _node('sw1', 'Switch1', DeviceType.switchDevice, 440, 140),
+      _node('sw2', 'Switch2', DeviceType.switchDevice, 440, 480),
+      _cfgNode(
+        'r1',
+        'Router1',
+        DeviceType.router,
+        760,
+        310,
+        ports: {
+          0: _ip('10.10.1.1', '255.255.255.0'),
+          1: _ip('10.10.2.1', '255.255.255.0'),
+        },
+      ),
+    ],
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'sw1', 'r1'),
+      _link('e3', 'pc2', 'sw2'),
+      _link('e4', 'sw2', 'r1'),
+    ],
+  ),
+  _SeedLevel(
+    practiceLevel: 24,
+    title: 'Split a /24 in Half',
+    description:
+        'Subnetting is borrowing a bit from the host part. Take '
+        '192.168.50.0/24 and split it into two /25 networks — '
+        '192.168.50.0/25 and 192.168.50.128/25, mask 255.255.255.128 — one '
+        'per side of Router1. Give each router interface the first usable '
+        'address of its half (.1 and .129), and put a PC in each. Half of a '
+        '/24 has 126 usable addresses, and .127 is now a broadcast address, '
+        'not a host.',
+    difficulty: DifficultyLevel.intermediate,
+    nodes: [
+      _cfgNode(
+        'pc1',
+        'PC1',
+        DeviceType.pc,
+        140,
+        140,
+        ports: {
+          0: _ip('192.168.50.10', '255.255.255.128', gateway: '192.168.50.1'),
+        },
+      ),
+      _cfgNode(
+        'pc2',
+        'PC2',
+        DeviceType.pc,
+        140,
+        480,
+        ports: {
+          0: _ip(
+            '192.168.50.140',
+            '255.255.255.128',
+            gateway: '192.168.50.129',
+          ),
+        },
+      ),
+      _node('sw1', 'Switch1', DeviceType.switchDevice, 440, 140),
+      _node('sw2', 'Switch2', DeviceType.switchDevice, 440, 480),
+      _cfgNode(
+        'r1',
+        'Router1',
+        DeviceType.router,
+        760,
+        310,
+        ports: {
+          0: _ip('192.168.50.1', '255.255.255.128'),
+          1: _ip('192.168.50.129', '255.255.255.128'),
+        },
+      ),
+    ],
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'sw1', 'r1'),
+      _link('e3', 'pc2', 'sw2'),
+      _link('e4', 'sw2', 'r1'),
+    ],
+  ),
+  _SeedLevel(
+    practiceLevel: 25,
+    title: 'Separate Departments with VLANs',
+    description:
+        'One switch can hold two networks that cannot hear each other. Wire '
+        'four PCs into Switch1, then put its first two ports in VLAN 10 and '
+        'its last two in VLAN 20. Address the VLAN 10 pair in '
+        '192.168.30.0/24 and the VLAN 20 pair in 192.168.40.0/24. The VLAN '
+        'is what makes those two subnets legitimate on one switch — without '
+        'it, four hosts on one box in two subnets simply cannot reach each '
+        'other.',
+    difficulty: DifficultyLevel.intermediate,
+    nodes: [
+      _cfgNode(
+        'pc1',
+        'PC1',
+        DeviceType.pc,
+        140,
+        100,
+        ports: {0: _ip('192.168.30.11', '255.255.255.0')},
+      ),
+      _cfgNode(
+        'pc2',
+        'PC2',
+        DeviceType.pc,
+        140,
+        280,
+        ports: {0: _ip('192.168.30.12', '255.255.255.0')},
+      ),
+      _cfgNode(
+        'pc3',
+        'PC3',
+        DeviceType.pc,
+        140,
+        480,
+        ports: {0: _ip('192.168.40.11', '255.255.255.0')},
+      ),
+      _cfgNode(
+        'pc4',
+        'PC4',
+        DeviceType.pc,
+        140,
+        660,
+        ports: {0: _ip('192.168.40.12', '255.255.255.0')},
+      ),
+      _cfgNode(
+        'sw1',
+        'Switch1',
+        DeviceType.switchDevice,
+        480,
+        380,
+        ports: {
+          0: _vlan(10),
+          1: _vlan(10),
+          2: _vlan(20),
+          3: _vlan(20),
+        },
+      ),
+    ],
+    links: [
+      _link('e1', 'pc1', 'sw1'),
+      _link('e2', 'pc2', 'sw1'),
+      _link('e3', 'pc3', 'sw1'),
+      _link('e4', 'pc4', 'sw1'),
+    ],
+  ),
+  _SeedLevel(
+    practiceLevel: 26,
+    title: 'Block Ping at the Firewall',
+    description:
+        'A firewall is a router that says no. Put Firewall1 between PC1 and '
+        'Server1: address the inside 172.16.1.0/24 and the server side '
+        '172.16.2.0/24, with the firewall holding .1 on each and each host '
+        'pointing at it as their gateway. Then add the rule that does the '
+        'work — deny icmp from any to 172.16.2.10 — so the server stops '
+        'answering pings while everything else still reaches it.',
+    difficulty: DifficultyLevel.advanced,
+    nodes: [
+      _cfgNode(
+        'pc1',
+        'PC1',
+        DeviceType.pc,
+        140,
+        300,
+        ports: {
+          0: _ip('172.16.1.10', '255.255.255.0', gateway: '172.16.1.1'),
+        },
+      ),
+      _cfgNode(
+        'fw1',
+        'Firewall1',
+        DeviceType.firewall,
+        460,
+        300,
+        ports: {
+          0: _ip('172.16.1.1', '255.255.255.0'),
+          1: InterfaceConfig(
+            name: 'eth1',
+            ip: '172.16.2.1',
+            subnet: '255.255.255.0',
+            acls: const [
+              AclRule(
+                action: 'deny',
+                protocol: 'icmp',
+                src: 'any',
+                dst: '172.16.2.10',
+              ),
+            ],
+          ),
+        },
+      ),
+      _cfgNode(
+        'srv1',
+        'Server1',
+        DeviceType.server,
+        800,
+        300,
+        ports: {
+          0: _ip('172.16.2.10', '255.255.255.0', gateway: '172.16.2.1'),
+        },
+      ),
+    ],
+    links: [
+      _link('e1', 'pc1', 'fw1'),
+      _link('e2', 'fw1', 'srv1'),
+    ],
+  ),
+  // ---------------------------------------------------------------------
+  // Desk Setup. Level ids continue from the networking set rather than
+  // renumbering it: students hold progress against levels 1-26, and the
+  // curriculum's *order* is defined by PracticeStage, not by these numbers.
+  // ---------------------------------------------------------------------
+  _SeedLevel(
+    practiceLevel: 27,
+    title: 'Power On',
+    description:
+        'Start where every setup starts: a tower and a screen. Drag the '
+        'System Unit and the Monitor onto the canvas and run a video cable '
+        'between them. The tower has two video sockets — HDMI and the older '
+        'VGA — and the monitor takes either, so long as both ends of your '
+        'cable are the same shape.',
+    difficulty: DifficultyLevel.beginner,
+    nodes: [
+      _node('pc', 'Tower1', DeviceType.systemUnit, 220, 260),
+      _node('mon', 'Monitor1', DeviceType.monitor, 560, 260),
+    ],
+    links: [_plug('e1', 'pc', 'hdmi1', 'mon', 'hdmi1')],
+  ),
+  _SeedLevel(
+    practiceLevel: 28,
+    title: 'Point and Click',
+    description:
+        'A screen you cannot click on is a photograph. Add the Mouse and '
+        'plug it into the tower. It ends in a USB plug, and the tower has '
+        'four USB sockets — any of them will do. The round PS/2 socket next '
+        'to them will not: a USB plug does not fit it.',
+    difficulty: DifficultyLevel.beginner,
+    nodes: [
+      _node('pc', 'Tower1', DeviceType.systemUnit, 220, 240),
+      _node('mon', 'Monitor1', DeviceType.monitor, 560, 140),
+      _node('mouse', 'Mouse1', DeviceType.mouse, 560, 420),
+    ],
+    links: [
+      _plug('e1', 'pc', 'hdmi1', 'mon', 'hdmi1'),
+      _plug('e2', 'pc', 'usb1', 'mouse', 'usb1'),
+    ],
+  ),
+  _SeedLevel(
+    practiceLevel: 29,
+    title: 'Something to Type On',
+    description:
+        'Add the Keyboard. This one is an older PS/2 model, so it does not '
+        'go in a USB socket — it needs the purple PS/2 keyboard socket. The '
+        'green one beside it is for a PS/2 mouse, and a keyboard put there '
+        'will not type a thing.',
+    difficulty: DifficultyLevel.beginner,
+    nodes: [
+      _node('pc', 'Tower1', DeviceType.systemUnit, 220, 260),
+      _node('mon', 'Monitor1', DeviceType.monitor, 560, 100),
+      _node('mouse', 'Mouse1', DeviceType.mouse, 560, 300),
+      _node('kb', 'Keyboard1', DeviceType.keyboard, 560, 480),
+    ],
+    links: [
+      _plug('e1', 'pc', 'hdmi1', 'mon', 'hdmi1'),
+      _plug('e2', 'pc', 'usb1', 'mouse', 'usb1'),
+      _plug('e3', 'pc', 'ps2-kbd', 'kb', 'ps2-kbd'),
+    ],
+  ),
+  _SeedLevel(
+    practiceLevel: 30,
+    title: 'Paper In, Paper Out',
+    description:
+        'Build the full workstation: monitor, mouse and keyboard as before, '
+        'then add the Printer and the Scanner. Both are USB devices, and the '
+        'tower has four USB sockets — enough for all three USB peripherals '
+        'with one to spare.',
+    difficulty: DifficultyLevel.beginner,
+    nodes: [
+      _node('pc', 'Tower1', DeviceType.systemUnit, 220, 320),
+      _node('mon', 'Monitor1', DeviceType.monitor, 560, 80),
+      _node('mouse', 'Mouse1', DeviceType.mouse, 560, 260),
+      _node('kb', 'Keyboard1', DeviceType.keyboard, 560, 420),
+      _node('prn', 'Printer1', DeviceType.printer, 560, 580),
+      _node('scn', 'Scanner1', DeviceType.scanner, 220, 580),
+    ],
+    links: [
+      _plug('e1', 'pc', 'hdmi1', 'mon', 'hdmi1'),
+      _plug('e2', 'pc', 'usb1', 'mouse', 'usb1'),
+      _plug('e3', 'pc', 'ps2-kbd', 'kb', 'ps2-kbd'),
+      _plug('e4', 'pc', 'usb2', 'prn', 'usb1'),
+      _plug('e5', 'pc', 'usb3', 'scn', 'usb1'),
+    ],
+  ),
+  _SeedLevel(
+    practiceLevel: 31,
+    title: 'On the Network',
+    description:
+        'One socket on the tower is not for a peripheral at all. Build the '
+        'workstation, then run an Ethernet cable from the tower to Switch1 — '
+        'the same straight-through cable a PC uses anywhere else. That is the '
+        'port the rest of this curriculum runs through.',
+    difficulty: DifficultyLevel.beginner,
+    nodes: [
+      _node('pc', 'Tower1', DeviceType.systemUnit, 220, 300),
+      _node('mon', 'Monitor1', DeviceType.monitor, 540, 90),
+      _node('mouse', 'Mouse1', DeviceType.mouse, 540, 270),
+      _node('kb', 'Keyboard1', DeviceType.keyboard, 540, 430),
+      _node('sw1', 'Switch1', DeviceType.switchDevice, 220, 600),
+    ],
+    links: [
+      _plug('e1', 'pc', 'hdmi1', 'mon', 'hdmi1'),
+      _plug('e2', 'pc', 'usb1', 'mouse', 'usb1'),
+      _plug('e3', 'pc', 'ps2-kbd', 'kb', 'ps2-kbd'),
+      _Link('e4', 'pc', 'sw1', fromPort: 'eth0'),
     ],
   ),
 ];

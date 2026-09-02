@@ -6,10 +6,20 @@ class Validators {
   Validators._();
 
   /// RegEx pattern for institutional Matriculation Numbers
-  /// Format: NT + 4-digit admission year + 5-digit sequence (e.g., NT202401115)
-  /// Updated pattern: ^NT\d{4}\d{5,7}$ (supports 5 to 7 digit student sequences like NT20240111512)
+  /// Format: department/school prefix + 4-digit admission year + sequence.
+  /// The prefix is any 2–5 letters, not just `NT` — different departments
+  /// issue their own codes (NT20240111512, CS20190304232, ENG20220100123),
+  /// and hard-coding a single prefix locked every other department out.
   static final RegExp _matricRegExp = RegExp(
-    r'^NT\d{4}\d{5,7}$',
+    r'^[A-Z]{2,5}\d{4}\d{4,8}$',
+    caseSensitive: false,
+  );
+
+  /// Looser shape used only to tell a matric number apart from an email at
+  /// login: letters followed by digits. A near-miss still routes to the
+  /// matric branch so the user gets a format error instead of "invalid email".
+  static final RegExp _matricLikeRegExp = RegExp(
+    r'^[A-Z]{2,5}\d+$',
     caseSensitive: false,
   );
 
@@ -18,7 +28,7 @@ class Validators {
     r'^[a-zA-Z0-9.]+@[a-zA-Z0-9]+\.[a-zA-Z]+',
   );
 
-  /// Validates institutional Matriculation Number (e.g., NT20240111512)
+  /// Validates institutional Matriculation Number (e.g., NT20240111512, CS20190304232)
   static bool isValidMatricNumber(String input) {
     final cleanInput = input.trim().toUpperCase();
     return _matricRegExp.hasMatch(cleanInput);
@@ -33,7 +43,9 @@ class Validators {
   /// Determines whether the login input is a Matriculation Number or Email Address
   static bool isMatricNumber(String input) {
     final cleanInput = input.trim().toUpperCase();
-    return cleanInput.startsWith('NT') || isValidMatricNumber(cleanInput);
+    if (cleanInput.contains('@')) return false;
+    return _matricLikeRegExp.hasMatch(cleanInput) ||
+        isValidMatricNumber(cleanInput);
   }
 
   /// Validates password strength (Minimum 6 characters)

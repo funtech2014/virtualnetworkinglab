@@ -1,5 +1,7 @@
 import '../../../core/enums/app_enums.dart';
 import '../../../data/models/topology_model.dart';
+import 'cable_rules.dart';
+import 'config_grader.dart';
 
 /// Result of checking one requirement from the solution topology against the
 /// student's canvas — e.g. "is PC1 connected to Switch1 with an Ethernet
@@ -43,9 +45,33 @@ class GradeResult {
 class TopologyGrader {
   TopologyGrader._();
 
+  /// Cabling only — the shape of the network, ignoring how it is configured.
+  /// Kept as its own entry point because several levels (and every exercise
+  /// whose answer key carries no configuration) are graded on nothing else.
   static GradeResult gradeCabling({
     required TopologyModel student,
     required TopologyModel solution,
+  }) {
+    return grade(
+      student: student,
+      solution: solution,
+      criteria: const {
+        'addressing': false,
+        'gateways': false,
+        'vlans': false,
+        'acls': false,
+        'ospf': false,
+        'interfaceStatus': false,
+      },
+    );
+  }
+
+  /// Full grade: the shape of the network, plus whatever configuration the
+  /// answer key specifies (see [ConfigGrader] for how much of that is graded).
+  static GradeResult grade({
+    required TopologyModel student,
+    required TopologyModel solution,
+    Map<String, dynamic> criteria = const {},
   }) {
     // An answer key with no devices in it produces no checks at all, and
     // `[].every(...)` is true in Dart — so without this guard a level whose
@@ -85,6 +111,12 @@ class TopologyGrader {
         solution: solution,
         studentEdges: student.edges,
         nodeMatch: nodeMatch,
+      ),
+      ...ConfigGrader.check(
+        student: student,
+        solution: solution,
+        nodeMatch: nodeMatch,
+        criteria: criteria,
       ),
     ];
 
@@ -271,23 +303,42 @@ class TopologyGrader {
         studentTarget.nodeId,
       );
 
+      // Media, not exact cable type: the answer key decides copper vs fiber
+      // vs serial, but *which* copper pinout belongs in a link is a function
+      // of the two devices, so ConfigGrader's pinout check owns that. Grading
+      // both here would report one mistake twice, in two different voices.
+      final wantedMedium = cableClassOf(solutionEdge.cableType);
+      final wantedName = cableClassName(wantedMedium);
+
       if (existingEdge == null) {
         return GradeCheck(
           passed: false,
-          message: 'Connect $label with a ${solutionEdge.cableType} cable.',
+          message:
+              isPeripheralLink(sourceSolutionNode.type, targetSolutionNode.type)
+              ? 'Connect $label.'
+              : 'Connect $label with a $wantedName cable.',
         );
       }
 
-      final cableMatches =
-          existingEdge.cableType.toLowerCase() ==
-          solutionEdge.cableType.toLowerCase();
+      // A peripheral cable's identity is its connector, which the port
+      // check owns — grading it as copper/fiber/serial as well would fail a
+      // correctly plugged-in monitor for holding the wrong kind of nothing.
+      if (isPeripheralLink(sourceSolutionNode.type, targetSolutionNode.type)) {
+        return GradeCheck(
+          passed: true,
+          message: '$label is connected.',
+        );
+      }
+
+      final gotMedium = cableClassOf(existingEdge.cableType);
+      final cableMatches = gotMedium == wantedMedium;
 
       return GradeCheck(
         passed: cableMatches,
         message: cableMatches
             ? '$label is connected correctly.'
-            : '$label should use a ${solutionEdge.cableType} cable, '
-                  'not ${existingEdge.cableType}.',
+            : '$label should be a $wantedName link, not '
+                  '${cableClassName(gotMedium)}.',
       );
     }).toList();
   }
@@ -321,6 +372,18 @@ class TopologyGrader {
         return 'Server';
       case DeviceType.cloud:
         return 'Cloud/WAN';
+      case DeviceType.systemUnit:
+        return 'system unit';
+      case DeviceType.monitor:
+        return 'monitor';
+      case DeviceType.keyboard:
+        return 'keyboard';
+      case DeviceType.mouse:
+        return 'mouse';
+      case DeviceType.printer:
+        return 'printer';
+      case DeviceType.scanner:
+        return 'scanner';
     }
   }
 }

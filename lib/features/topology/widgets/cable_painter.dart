@@ -7,9 +7,15 @@ import '../../../data/models/topology_model.dart';
 /// guaranteed to be the colour that actually gets drawn.
 Color cableColorForType(String cableType) {
   switch (cableType.toLowerCase()) {
+    case 'straight-through':
     case 'ethernet':
     case 'copper':
       return const Color(0xFF00F2FE); // Cyan Neon
+    // Its own colour, not a shade of the straight-through cyan: which copper
+    // pinout is in a link is the thing several levels are teaching, and a
+    // student has to be able to see it at a glance.
+    case 'crossover':
+      return const Color(0xFFA78BFA); // Violet
     case 'fiber':
     case 'optical':
       return const Color(0xFFF59E0B); // Amber Gold
@@ -20,6 +26,14 @@ Color cableColorForType(String cableType) {
       return const Color(0xFF8B949E); // Slate Grey
   }
 }
+
+/// Horizontal centre of a device node's hit box on the canvas.
+const double _nodeCenterX = 56.0;
+
+/// Vertical centre of the device artwork inside that box. Kept in step with
+/// `_nodeGraphicCenterY` in canvas_builder_screen.dart, which positions the
+/// port sockets a cable is drawn between.
+const double _nodeGraphicCenterY = 41.5;
 
 /// CustomPainter rendering Cubic Bezier curves for physical network cable links
 class CablePainter extends CustomPainter {
@@ -45,14 +59,16 @@ class CablePainter extends CustomPainter {
 
       if (sourceNode == null || targetNode == null) continue;
 
-      // Node card center offset adjustment (assume 80x80 node dimensions)
+      // Anchor on the device artwork, which is where the port sockets are --
+      // not on the centre of the 90x90 hit box, which sits down among the
+      // label and port summary and left every cable ending in the text.
       final start = Offset(
-        sourceNode.position.x + 40,
-        sourceNode.position.y + 40,
+        sourceNode.position.x + _nodeCenterX,
+        sourceNode.position.y + _nodeGraphicCenterY,
       );
       final end = Offset(
-        targetNode.position.x + 40,
-        targetNode.position.y + 40,
+        targetNode.position.x + _nodeCenterX,
+        targetNode.position.y + _nodeGraphicCenterY,
       );
 
       final isHighlight =

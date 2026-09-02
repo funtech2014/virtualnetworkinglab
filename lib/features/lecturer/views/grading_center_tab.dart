@@ -110,12 +110,7 @@ class _GradingCenterTabState extends State<GradingCenterTab> {
 
   Widget _buildHeader(int courseCount) {
     if (_selectedCourseCode == null) {
-      return const SectionHeader(
-        title: 'Student Results',
-        subtitle:
-            'Every course assessment submission, graded automatically the '
-            'moment a student submits — nothing here needs manual scoring.',
-      );
+      return const SizedBox.shrink();
     }
 
     final backTarget = _selectedExerciseId == null

@@ -96,6 +96,30 @@ void main() {
       expectFirestoreSafe(topology.toJson(), 'TopologyModel');
     });
 
+    test('every DeviceType can be written and read back', () {
+      // json_serializable generates the enum map, so adding a DeviceType
+      // without regenerating leaves `toJson` doing a null-assert on a missing
+      // key — every save of a canvas holding that device would crash. This
+      // catches a stale build rather than a student's lost work.
+      for (final type in DeviceType.values) {
+        final node = DeviceNode(
+          nodeId: 'n',
+          label: 'N',
+          type: type,
+          model: 'Generic',
+          position: const Position(x: 0, y: 0),
+        );
+
+        final json = node.toJson();
+        expect(
+          json['type'],
+          type.jsonValue,
+          reason: '$type serialises to the wrong string',
+        );
+        expect(DeviceNode.fromJson(json).type, type);
+      }
+    });
+
     test('an empty topology is serializable', () {
       // This is the case that USED to work while every populated canvas
       // silently failed — an empty list has no nested objects to mis-emit,

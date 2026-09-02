@@ -113,6 +113,11 @@ enum QueueStatus {
 }
 
 /// Canvas Device Hardware Classification
+///
+/// Two families live in one enum because they share a canvas, a palette and a
+/// grader. The networking devices are the original set; the desk hardware
+/// below them exists for the Desk Setup stage, where the thing being taught is
+/// which plug goes in which socket rather than which subnet a host is on.
 enum DeviceType {
   @JsonValue('router')
   router,
@@ -130,7 +135,40 @@ enum DeviceType {
   server,
 
   @JsonValue('cloud')
-  cloud;
+  cloud,
+
+  // ---- Desk hardware ----
+
+  /// The tower itself: every peripheral port lives on this one.
+  @JsonValue('system_unit')
+  systemUnit,
+
+  @JsonValue('monitor')
+  monitor,
+
+  @JsonValue('keyboard')
+  keyboard,
+
+  @JsonValue('mouse')
+  mouse,
+
+  @JsonValue('printer')
+  printer,
+
+  @JsonValue('scanner')
+  scanner;
+
+  /// Desk hardware rather than network equipment — drives which palette a
+  /// level offers and which grading rules apply to its cables.
+  bool get isDeskHardware => switch (this) {
+    DeviceType.systemUnit ||
+    DeviceType.monitor ||
+    DeviceType.keyboard ||
+    DeviceType.mouse ||
+    DeviceType.printer ||
+    DeviceType.scanner => true,
+    _ => false,
+  };
 
   String get jsonValue {
     switch (this) {
@@ -146,6 +184,18 @@ enum DeviceType {
         return 'server';
       case DeviceType.cloud:
         return 'cloud';
+      case DeviceType.systemUnit:
+        return 'system_unit';
+      case DeviceType.monitor:
+        return 'monitor';
+      case DeviceType.keyboard:
+        return 'keyboard';
+      case DeviceType.mouse:
+        return 'mouse';
+      case DeviceType.printer:
+        return 'printer';
+      case DeviceType.scanner:
+        return 'scanner';
     }
   }
 }

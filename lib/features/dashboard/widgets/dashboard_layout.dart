@@ -52,7 +52,14 @@ class _DashboardLayoutState extends State<DashboardLayout> {
     'Dashboard Hub',
     'Courses Lab',
     'Save History',
-    'Free Practice Mode',
+    'Free Practice',
+  ];
+
+  final List<String> _tabSubtitles = [
+    '',
+    'Your enrolled courses. Tap one to see its assignments.',
+    'Every canvas you have saved. Saves from a level are filed under that level\'s title.',
+    'Five stages, worked through in order. Finish a stage to open the next one.',
   ];
 
   @override
@@ -109,15 +116,35 @@ class _DashboardLayoutState extends State<DashboardLayout> {
       ),
       child: Row(
         children: [
-          Text(
-            _tabTitles[_selectedIndex],
-            style: const TextStyle(
-              color: AppTheme.textBright,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  _tabTitles[_selectedIndex],
+                  style: const TextStyle(
+                    color: AppTheme.textBright,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (_tabSubtitles[_selectedIndex].isNotEmpty)
+                  const SizedBox(height: 2),
+                if (_tabSubtitles[_selectedIndex].isNotEmpty)
+                  Text(
+                    _tabSubtitles[_selectedIndex],
+                    style: const TextStyle(
+                      color: AppTheme.textMuted,
+                      fontSize: 12,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 16),
 
           // User Profile Quick Badge
           Container(

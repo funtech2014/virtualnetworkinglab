@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:virtuanetlab/app/app_routes.dart';
+import 'package:virtuanetlab/core/curriculum/practice_stages.dart';
 import 'package:virtuanetlab/core/enums/app_enums.dart';
 import 'package:virtuanetlab/core/errors/failures.dart';
 import 'package:virtuanetlab/core/services/practice_level_seed_service.dart';
@@ -16,6 +17,7 @@ import 'package:virtuanetlab/data/repositories/exercise_repository.dart';
 import 'package:virtuanetlab/data/repositories/grading_repository.dart';
 import 'package:virtuanetlab/data/repositories/topology_repository.dart';
 import 'package:virtuanetlab/features/auth/providers/auth_provider.dart';
+import 'package:virtuanetlab/features/dashboard/widgets/dashboard_layout.dart';
 import 'package:virtuanetlab/features/exercises/providers/exercise_provider.dart';
 import 'package:virtuanetlab/features/exercises/providers/progress_provider.dart';
 import 'package:virtuanetlab/features/exercises/providers/save_history_provider.dart';
@@ -201,8 +203,7 @@ class _StubTopologyRepository implements ITopologyRepository {
 
 void main() {
   testWidgets(
-    "the Dashboard Hub's practice cards each open their own level's canvas, "
-    'not the same dashboard URL for every level',
+    "the Dashboard Hub's stage cards hand off to the Free Practice tab",
     (tester) async {
       tester.view.physicalSize = const Size(1400, 1600);
       tester.view.devicePixelRatio = 1.0;
@@ -273,40 +274,131 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Both levels render on the hub's Free Practice Progression grid, each
-      // labelled by its own badge.
-      expect(find.text('LEVEL 1'), findsOneWidget);
-      expect(find.text('LEVEL 2'), findsOneWidget);
+      // The hub shows the curriculum's stages, not one card per level: at 31
+      // levels that grid was a wall of near-identical tiles.
+      for (final stage in practiceStages) {
+        expect(
+          find.text(stage.name),
+          findsWidgets,
+          reason: '${stage.name} should have a card on the hub',
+        );
+      }
 
-      // Tap Level 2's button specifically — the whole bug was that this did
-      // the same thing as Level 1's.
-      final level2Button = find.descendant(
-        of: find.ancestor(
-          of: find.text('LEVEL 2'),
-          matching: find.byType(Column),
-        ),
-        matching: find.widgetWithText(OutlinedButton, 'Start Practice'),
+      // The first stage is always open; tapping it goes to the tab that
+      // actually runs levels, so there is one place a level opens from
+      // rather than two that have to agree.
+      final deskCard = find.text(practiceStages.first.name).first;
+      await tester.ensureVisible(deskCard);
+      await tester.pumpAndSettle();
+      await tester.tap(deskCard);
+      await tester.pump();
+
+      final location = router.routeInformationProvider.value.uri.toString();
+      expect(
+        location,
+        contains('tab=${DashboardLayout.freePracticeTabIndex}'),
+        reason: 'a stage card opens the Free Practice tab',
+      );
+    },
+  );
+
+  testWidgets(
+    'a level opened from the Free Practice tab opens its own canvas, not the '
+    'same URL for every level',
+    (tester) async {
+      // The assertion that used to live on the hub's per-level cards. Levels
+      // are only reachable from the Free Practice tab now, so this is where
+      // "level 2 opens level 2" has to be guarded.
+      tester.view.physicalSize = const Size(1400, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final user = UserModel(
+        uid: 'u1',
+        email: 'student@test.edu',
+        displayName: 'Test Student',
+        departmentId: 'dept_net',
+        freePracticeLevel: 4,
+        points: 10,
+        lastLoginAt: DateTime.now(),
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
       );
 
-      await tester.ensureVisible(level2Button.first);
+      final authProvider = AuthProvider(
+        authRepository: _FakeLoginAuthRepository(user),
+      );
+      addTearDown(authProvider.dispose);
+
+      final router = AppRouter.createRouter(authProvider);
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: authProvider),
+            ChangeNotifierProvider(
+              create: (_) =>
+                  TopologyProvider(repository: _StubTopologyRepository()),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => ExerciseProvider(
+                repository: _TwoLevelExerciseRepository(),
+                seedService: _NoopSeedService(),
+              ),
+            ),
+            ChangeNotifierProvider(
+              create: (_) =>
+                  ProgressProvider(repository: _NoopGradingRepository()),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => GradingProvider(
+                gradingRepository: _NoopGradingRepository(),
+                topologyRepository: _StubTopologyRepository(),
+              ),
+            ),
+            ChangeNotifierProvider(
+              create: (_) =>
+                  SaveHistoryProvider(repository: _NoopGradingRepository()),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+
+      await authProvider.loginWithIdentifierAndPassword(
+        identifier: 'student@test.edu',
+        password: 'irrelevant',
+      );
       await tester.pumpAndSettle();
-      await tester.tap(level2Button.first);
+
+      router.go(
+        '/student-dashboard?tab=${DashboardLayout.freePracticeTabIndex}',
+      );
+      await tester.pumpAndSettle();
+
+      // Levels 1 and 2 are the first two of the second stage.
+      final stage = stageForLevel(1)!;
+      await tester.tap(find.text(stage.name).first);
+      await tester.pumpAndSettle();
+
+      // The tile itself opens the level — tap Level 2's specifically, since
+      // the bug this guards against was every card opening the same URL.
+      final level2Tile = find.ancestor(
+        of: find.text('LEVEL 2'),
+        matching: find.byType(ListTile),
+      );
+
+      await tester.ensureVisible(level2Tile.first);
+      await tester.pumpAndSettle();
+      await tester.tap(level2Tile.first);
 
       // pump, not pumpAndSettle: the destination canvas runs continuous
       // animations, so settling never completes. The route change itself is
       // synchronous, and the location is what this test is asserting on.
       await tester.pump();
 
-      final location = router
-          .routeInformationProvider
-          .value
-          .uri
-          .toString();
-
-      // Previously this was '/student-dashboard?tab=3' for every single
-      // card: no canvas, no exerciseId, and identical for Level 1 and
-      // Level 2 — which is exactly what "clicking level 1 and level 2 shows
-      // the same data" looked like from the student's side.
+      final location = router.routeInformationProvider.value.uri.toString();
       expect(
         location,
         startsWith('/canvas-builder/practice_level_2_u1'),
@@ -393,14 +485,24 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      router.go(
+        '/student-dashboard?tab=${DashboardLayout.freePracticeTabIndex}',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(stageForLevel(1)!.name).first);
+      await tester.pumpAndSettle();
+
       // Level 1 stays playable — it is the only way back to earning points.
-      expect(find.text('Start Practice'), findsOneWidget);
+      expect(find.text('Not attempted yet'), findsWidgets);
 
       // Level 2 says why it is shut, rather than just "Locked", which would
       // read as "you haven't got here yet" when in fact they have.
       expect(
-        find.text('Need ${GradingProvider.pointsToUnlockLevel} points'),
-        findsOneWidget,
+        find.textContaining(
+          'you just need ${GradingProvider.pointsToUnlockLevel} points',
+        ),
+        findsWidgets,
       );
     },
   );

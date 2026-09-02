@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/curriculum/practice_stages.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/constants/available_courses.dart';
 import '../../../core/services/invite_code_service.dart';
@@ -13,7 +14,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../exercises/providers/exercise_provider.dart';
 import '../../exercises/providers/progress_provider.dart';
 import '../../exercises/providers/save_history_provider.dart';
-import '../../exercises/screens/practice_levels_screen.dart';
+import '../../exercises/widgets/practice_stage_card.dart';
 import '../../topology/providers/grading_provider.dart';
 import '../models/student_stats.dart';
 import '../widgets/dashboard_layout.dart';
@@ -242,7 +243,6 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
           Consumer2<ExerciseProvider, ProgressProvider>(
             builder: (context, exerciseProvider, progressProvider, _) {
               final levels = exerciseProvider.practiceLevels;
-              final userLevel = currentUser?.freePracticeLevel ?? 1;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,7 +252,7 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
                     children: [
                       const Expanded(
                         child: Text(
-                          'Free Practice Progression',
+                          'Free Practice Stages',
                           style: TextStyle(
                             color: AppTheme.textBright,
                             fontSize: 18,
@@ -262,7 +262,8 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${levels.length} Level${levels.length == 1 ? '' : 's'}',
+                        '${practiceStages.length} stages · '
+                        '${levels.length} level${levels.length == 1 ? '' : 's'}',
                         style: const TextStyle(
                           color: AppTheme.textMuted,
                           fontSize: 13,
@@ -337,41 +338,59 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
                           crossAxisCount = 2;
                         }
 
-                        return GridView.count(
+                        // Level id -> its published exercise, so a stage
+                        // can report its own progress.
+                        final byLevel = {
+                          for (final exercise in levels)
+                            if (exercise.practiceLevel != null)
+                              exercise.practiceLevel!: exercise,
+                        };
+
+                        bool isPassed(int level) {
+                          final exercise = byLevel[level];
+                          if (exercise == null) return false;
+                          return progressProvider
+                              .progressFor(exercise.exerciseId)
+                              .passed;
+                        }
+
+                        return GridView(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          crossAxisCount: crossAxisCount,
-                          crossAxisSpacing: 16,
-                          mainAxisSpacing: 16,
-                          // 1.5 made a 227px-wide card only 140px tall, which
-                          // is 24px short of its own content: the Start
-                          // Practice button was laid out past the bottom edge
-                          // and clipped, so tapping where it appeared to be
-                          // hit nothing at all.
-                          childAspectRatio: 1.15,
-                          children: levels.map((exercise) {
-                            final level = exercise.practiceLevel ?? 1;
-                            return _buildPracticeCard(
-                              context,
-                              level: level,
-                              title: exercise.title,
-                              description: exercise.description,
-                              exerciseId: exercise.exerciseId,
-                              uid: currentUser?.uid,
-                              progress: progressProvider.progressFor(
-                                exercise.exerciseId,
+                          // Fixed card height — see the note on the same grid
+                          // in practice_levels_screen.dart.
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: crossAxisCount,
+                                crossAxisSpacing: 16,
+                                mainAxisSpacing: 16,
+                                mainAxisExtent: 168,
                               ),
-                              isUnlocked: GradingProvider.canEnterLevel(
-                                level: level,
-                                freePracticeLevel: userLevel,
-                                points: currentUser?.points ?? 0,
+                          children: [
+                            for (final stage in practiceStages)
+                              PracticeStageCard(
+                                stage: stage,
+                                levelsPassed: stageLevelsPassed(
+                                  stage,
+                                  isPassed,
+                                ),
+                                isUnlocked: isStageUnlocked(
+                                  stage,
+                                  isPassed,
+                                  reachedLevel:
+                                      currentUser?.freePracticeLevel ?? 1,
+                                ),
+                                lockedReason: _stageLockedReason(stage),
+                                // The hub introduces the stages; working
+                                // through one happens on its own tab, so
+                                // there is one place a level can be opened
+                                // from rather than two that must agree.
+                                onTap: () => context.go(
+                                  '/student-dashboard?tab='
+                                  '${DashboardLayout.freePracticeTabIndex}',
+                                ),
                               ),
-                              needsPoints:
-                                  userLevel >= level &&
-                                  (currentUser?.points ?? 0) <
-                                      GradingProvider.pointsToUnlockLevel,
-                            );
-                          }).toList(),
+                          ],
                         );
                       },
                     ),
@@ -652,7 +671,13 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
     );
   }
 
-  /// Card-shaped placeholders matching _buildPracticeCard's proportions, so
+  static String? _stageLockedReason(PracticeStage stage) {
+    final index = practiceStages.indexOf(stage);
+    if (index <= 0) return null;
+    return 'Finish ${practiceStages[index - 1].name} to unlock';
+  }
+
+  /// Card-shaped placeholders matching the stage cards' proportions, so
   /// loading doesn't pop straight from a spinner into a 4-up grid.
   Widget _buildPracticeGridSkeleton() {
     return LayoutBuilder(
@@ -715,211 +740,32 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
     );
   }
 
-  Widget _buildPracticeCard(
-    BuildContext context, {
-    required int level,
-    required String title,
-    required String description,
-    required String exerciseId,
-    required String? uid,
-    required ExerciseProgress progress,
-    required bool isUnlocked,
-    bool needsPoints = false,
-  }) {
-    final isPassed = progress.passed;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceGlass,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isUnlocked
-              ? AppTheme.primaryCyan.withValues(alpha: 0.3)
-              : AppTheme.borderSubtle,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color:
-                      (isUnlocked ? AppTheme.primaryCyan : AppTheme.textMuted)
-                          .withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  // This badge is the only place the level number appears on
-                  // a card — the seeded titles are the bare topic ("Connect
-                  // Two PCs"), deliberately not prefixed "Level N:", which is
-                  // what used to make every card say "Level" twice.
-                  'LEVEL $level',
-                  style: TextStyle(
-                    color: isUnlocked
-                        ? AppTheme.primaryCyan
-                        : AppTheme.textMuted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              // Keyed on completion, not on `isUnlocked` — that showed a
-              // green "done" tick on every playable level the moment it
-              // unlocked, including ones never attempted. An unlocked but
-              // unfinished level gets no badge at all: the status line and
-              // the Start Practice button below already say where it stands.
-              if (isPassed)
-                const Icon(
-                  Icons.check_circle,
-                  color: AppTheme.accentEmerald,
-                  size: 20,
-                )
-              else if (!isUnlocked)
-                const Icon(
-                  Icons.lock_outline,
-                  color: AppTheme.textMuted,
-                  size: 20,
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: isUnlocked ? AppTheme.textBright : AppTheme.textMuted,
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-            ),
-          ),
-          // Flexible so the briefs — which run to a few sentences now that
-          // they explain the networking concept, not just the build steps —
-          // give up lines rather than overflowing the card at narrow widths.
-          Flexible(
-            child: Text(
-              description,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppTheme.textMuted, fontSize: 11),
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (isUnlocked)
-            Text(
-              PracticeLevelsScreen.attemptSummary(progress),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: isPassed ? AppTheme.accentEmerald : AppTheme.primaryCyan,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              // Opens this level's own canvas. Every card used to send the
-              // student to '/student-dashboard?tab=3' instead — the same URL
-              // for every level, carrying no exerciseId — so tapping Level 1
-              // and Level 2 did the identical thing and never reached a
-              // canvas at all. The exerciseId is threaded through so the
-              // grader's "Check Connection" button appears, exactly as it
-              // does when the level is opened from the Free Practice tab.
-              onPressed: isUnlocked && uid != null
-                  ? () {
-                      // A solved level starts over rather than reopening the
-                      // finished network — that is what makes its points
-                      // earnable again. Same flow the Free Practice list
-                      // uses, confirmation dialog included.
-                      if (isPassed) {
-                        PracticeLevelsScreen.confirmAndReplay(
-                          context,
-                          exerciseId: exerciseId,
-                          level: level,
-                          uid: uid,
-                          title: title,
-                        );
-                        return;
-                      }
-                      context.go(
-                        '/canvas-builder/'
-                        '${PracticeLevelsScreen.topologyIdForLevel(level: level, uid: uid)}'
-                        '?exerciseId=$exerciseId&practiceLevel=$level',
-                      );
-                    }
-                  : null,
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                side: BorderSide(
-                  color: isUnlocked ? AppTheme.primaryCyan : AppTheme.textMuted,
-                ),
-              ),
-              child: Text(
-                isUnlocked
-                    ? (isPassed
-                          ? 'Replay +${GradingProvider.pointsForPass}'
-                          : 'Start Practice')
-                    : needsPoints
-                    // Distinguishes "you haven't got there yet" from "you
-                    // have, but you're out of points" — otherwise a level
-                    // the student just unlocked reads as still locked with
-                    // no hint that the fix is to go and earn points.
-                    ? 'Need ${GradingProvider.pointsToUnlockLevel} points'
-                    : 'Locked',
-                style: TextStyle(
-                  color: isUnlocked ? AppTheme.primaryCyan : AppTheme.textMuted,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-/// One enrolled course and the (possibly empty) list of published
-/// assessments under it — what each course card on the assessments list
-/// summarises, and what filters down to a single course's assignment list
-/// once tapped.
+/// A course and everything a lecturer has published under it — the row the
+/// Courses Lab list renders, and the drill-down it opens.
 class _CourseGroup {
-  final String courseId;
-  final String courseTitle;
-  final List<ExerciseModel> assessments;
-
   const _CourseGroup({
     required this.courseId,
     required this.courseTitle,
     required this.assessments,
   });
+
+  final String courseId;
+  final String courseTitle;
+  final List<ExerciseModel> assessments;
 }
 
-/// Tab 2: Lecturer Assignments View
-///
-/// Lists the student's enrolled courses; tapping one drills into that
-/// course's published assessments (a lecturer publishes these via the class
-/// join code). An assessment locks once passed — the student can still
-/// review it, but it no longer counts as outstanding work.
+/// Courses Lab tab: the student's enrolled courses, drilling down into the
+/// assessments published under whichever one they pick.
 class CoursesLabView extends StatefulWidget {
   const CoursesLabView({super.key});
 
   @override
-  State<CoursesLabView> createState() =>
-      _CoursesLabViewState();
+  State<CoursesLabView> createState() => _CoursesLabViewState();
 }
 
 class _CoursesLabViewState extends State<CoursesLabView> {
-  /// null shows the course list; set to a course id to drill into that
-  /// course's assessments.
   String? _selectedCourseId;
 
   bool _hasFetchedAssessments = false;
@@ -1160,67 +1006,30 @@ class _CoursesLabViewState extends State<CoursesLabView> {
                 ),
               ),
             ] else ...[
-              // Join Class lives here rather than on the dashboard: entering
-              // a code is what adds a course to this very list, so the
-              // action and its result are now in the same place.
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  const title = Text(
-                    'Courses Lab',
-                    style: TextStyle(
-                      color: AppTheme.textBright,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  );
-                  final joinButton = OutlinedButton.icon(
-                    icon: const Icon(
-                      Icons.group_add,
-                      size: 18,
-                      color: AppTheme.primaryCyan,
-                    ),
-                    label: const Text(
-                      'Join Class',
-                      style: TextStyle(color: AppTheme.primaryCyan),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppTheme.primaryCyan),
-                    ),
-                    onPressed: () => _showJoinClassDialog(
-                      context,
-                      user?.uid ?? 'demo',
-                    ),
-                  );
-
-                  // Below this width the button's icon+label eats enough of
-                  // the row that "Courses Lab" gets squeezed into a sliver
-                  // and wraps letter by letter. Stack instead.
-                  if (constraints.maxWidth < 360) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        title,
-                        const SizedBox(height: 10),
-                        SizedBox(width: double.infinity, child: joinButton),
-                      ],
-                    );
-                  }
-
-                  return Row(
-                    children: [
-                      const Expanded(child: title),
-                      joinButton,
-                    ],
-                  );
-                },
+              // Join Class action button
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  icon: const Icon(
+                    Icons.group_add,
+                    size: 18,
+                    color: AppTheme.primaryCyan,
+                  ),
+                  label: const Text(
+                    'Join Class',
+                    style: TextStyle(color: AppTheme.primaryCyan),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppTheme.primaryCyan),
+                  ),
+                  onPressed: () => _showJoinClassDialog(
+                    context,
+                    user?.uid ?? 'demo',
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'Your enrolled courses. Tap one to see its assignments.',
-                style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
-              ),
+              const SizedBox(height: 16),
             ],
-            const SizedBox(height: 20),
 
             if (exerciseProvider.isLoading)
               const Padding(
@@ -1666,23 +1475,6 @@ class _SaveHistoryViewState extends State<SaveHistoryView> {
         return ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            const Text(
-              'Save History',
-              style: TextStyle(
-                color: AppTheme.textBright,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Every canvas you have saved. Saves from a level are filed '
-              'under that level\'s title; sandbox saves use the name you '
-              'gave them.',
-              style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-
             if (historyProvider.isLoading)
               ..._buildSkeletonCards()
             else if (historyProvider.errorMessage != null)

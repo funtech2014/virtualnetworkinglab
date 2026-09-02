@@ -99,7 +99,10 @@ class AppRouter {
         ),
         GoRoute(
           path: '/lecturer-dashboard',
-          builder: (context, state) => const LecturerDashboard(),
+          builder: (context, state) {
+            final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '');
+            return LecturerDashboard(initialTabIndex: tab ?? 0);
+          },
         ),
         GoRoute(
           path: '/admin-dashboard',
