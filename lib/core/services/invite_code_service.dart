@@ -93,10 +93,13 @@ class InviteCodeService {
         );
       }
 
-      await _firestore.collection(AppConstants.usersCollection).doc(studentUid).set({
-        'enrolledCourseIds': FieldValue.arrayUnion([cleanCode]),
-        'updatedAt': DateTime.now().toIso8601String(),
-      }, SetOptions(merge: true));
+      await _firestore
+          .collection(AppConstants.usersCollection)
+          .doc(studentUid)
+          .set({
+            'enrolledCourseIds': FieldValue.arrayUnion([cleanCode]),
+            'updatedAt': DateTime.now().toIso8601String(),
+          }, SetOptions(merge: true));
 
       // Best-effort: the admin Overview audit feed reads this collection,
       // but a logging hiccup here must never look like the enrolment

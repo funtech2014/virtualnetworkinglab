@@ -171,8 +171,9 @@ class _NodePropertyInspectorState extends State<NodePropertyInspector> {
                 color: Colors.white.withValues(alpha: 0.04),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: cableColorForType(cable.cableType)
-                      .withValues(alpha: 0.5),
+                  color: cableColorForType(
+                    cable.cableType,
+                  ).withValues(alpha: 0.5),
                 ),
               ),
               child: Row(
@@ -569,7 +570,6 @@ class _NodePropertyInspectorState extends State<NodePropertyInspector> {
       ),
     );
   }
-
 }
 
 /// Accepts an empty value (field not yet filled in) or a dotted-quad IPv4.

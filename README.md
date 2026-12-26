@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # VirtuaNetLab
 
 A web-based network topology lab. Students build networks on a drag-and-drop
@@ -130,7 +129,9 @@ dart run build_runner build --delete-conflicting-outputs
 ### Run the app
 
 ```bash
-flutter run -d chrome
+cp .env.example .env
+# Fill in FIREBASE_WEB_API_KEY in .env
+flutter run -d chrome --dart-define-from-file=.env
 ```
 
 ### Check your work before deploying
@@ -360,6 +361,3 @@ TypeScript 7.)
 | Preview channel | `firebase hosting:channel:deploy preview` |
 | Function logs | `firebase functions:log` |
 | Roll back hosting | `firebase hosting:rollback` |
-=======
-# virtualnetworkinglab
->>>>>>> 9cb052fd51a09395c12472e5dbfba610cbcaa36c

@@ -168,8 +168,7 @@ class _NoopGradingRepository implements IGradingRepository {
   Stream<Map<String, ExerciseProgress>> watchProgress(String uid) =>
       const Stream.empty();
   @override
-  Stream<List<SaveRecord>> watchSaveHistory(String uid) =>
-      const Stream.empty();
+  Stream<List<SaveRecord>> watchSaveHistory(String uid) => const Stream.empty();
 }
 
 class _StubTopologyRepository implements ITopologyRepository {
@@ -259,9 +258,8 @@ void main() {
               ),
             ),
             ChangeNotifierProvider(
-              create: (_) => SaveHistoryProvider(
-                repository: _NoopGradingRepository(),
-              ),
+              create: (_) =>
+                  SaveHistoryProvider(repository: _NoopGradingRepository()),
             ),
           ],
           child: MaterialApp.router(routerConfig: router),
@@ -470,9 +468,8 @@ void main() {
               ),
             ),
             ChangeNotifierProvider(
-              create: (_) => SaveHistoryProvider(
-                repository: _NoopGradingRepository(),
-              ),
+              create: (_) =>
+                  SaveHistoryProvider(repository: _NoopGradingRepository()),
             ),
           ],
           child: MaterialApp.router(routerConfig: router),

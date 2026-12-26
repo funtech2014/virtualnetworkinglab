@@ -273,8 +273,7 @@ class _LecturersTabState extends State<LecturersTab> {
                               ),
                             )
                             .toList(),
-                        onChanged: (val) =>
-                            setModalState(() => deptId = val!),
+                        onChanged: (val) => setModalState(() => deptId = val!),
                       ),
                       const SizedBox(height: 16),
                       CourseAssignmentForm(
@@ -402,7 +401,6 @@ class _LecturersTabState extends State<LecturersTab> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-
         // Pending approvals — surfaced above the roster, since this is the
         // queue that actually needs the admin's attention.
         StreamBuilder<QuerySnapshot>(
@@ -470,7 +468,8 @@ class _LecturersTabState extends State<LecturersTab> {
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         name,

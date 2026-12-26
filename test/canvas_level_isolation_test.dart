@@ -136,7 +136,8 @@ void main() {
       expect(
         provider.activeTopology?.topologyId,
         'practice_level_2_u1',
-        reason: "the provider's active topology must switch over, not keep "
+        reason:
+            "the provider's active topology must switch over, not keep "
             "pointing at level 1's document",
       );
 

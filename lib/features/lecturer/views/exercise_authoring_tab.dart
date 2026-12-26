@@ -185,9 +185,7 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
       success
           ? 'Exercise published successfully!'
           : 'Failed to publish exercise.',
-      type: success
-          ? AppNotificationType.success
-          : AppNotificationType.error,
+      type: success ? AppNotificationType.success : AppNotificationType.error,
     );
 
     if (success) {
@@ -211,7 +209,6 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
@@ -273,8 +270,7 @@ class _ExerciseAuthoringTabState extends State<ExerciseAuthoringTab> {
                   Consumer<AuthProvider>(
                     builder: (context, authProvider, _) {
                       final courses =
-                          authProvider.currentUser?.assignedCourses ??
-                          const [];
+                          authProvider.currentUser?.assignedCourses ?? const [];
 
                       if (courses.isEmpty) {
                         return Container(

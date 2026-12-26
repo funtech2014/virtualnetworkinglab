@@ -36,7 +36,6 @@ class AuditLogsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-
         StreamBuilder<QuerySnapshot>(
           stream: FirebaseFirestore.instance
               .collection(AppConstants.currentActivityLogsCollection)

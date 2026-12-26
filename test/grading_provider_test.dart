@@ -151,8 +151,7 @@ class FakeGradingRepository implements IGradingRepository {
       const Stream.empty();
 
   @override
-  Stream<List<SaveRecord>> watchSaveHistory(String uid) =>
-      const Stream.empty();
+  Stream<List<SaveRecord>> watchSaveHistory(String uid) => const Stream.empty();
 }
 
 class FakeTopologyRepository implements ITopologyRepository {
@@ -616,93 +615,90 @@ void main() {
       expect(provider.lastPointsDelta, 0);
     });
 
-    test(
-      'resetting a solved level lets it be earned again, and clears the '
-      'canvas so the points have to be re-worked for',
-      () async {
-        final solution = _topology(
-          id: 'solution1',
-          nodes: [_pc('s1'), _pc('s2')],
-          edges: const [
-            CableEdge(
-              edgeId: 'se1',
-              sourceNodeId: 's1',
-              sourceInterface: 'eth0',
-              targetNodeId: 's2',
-              targetInterface: 'eth0',
-              cableType: 'Ethernet',
-            ),
-          ],
+    test('resetting a solved level lets it be earned again, and clears the '
+        'canvas so the points have to be re-worked for', () async {
+      final solution = _topology(
+        id: 'solution1',
+        nodes: [_pc('s1'), _pc('s2')],
+        edges: const [
+          CableEdge(
+            edgeId: 'se1',
+            sourceNodeId: 's1',
+            sourceInterface: 'eth0',
+            targetNodeId: 's2',
+            targetInterface: 'eth0',
+            cableType: 'Ethernet',
+          ),
+        ],
+      );
+
+      final gradingRepo = FakeGradingRepository()
+        ..solutionKeyToReturn = const ExerciseSolutionKey(
+          solutionTopologyId: 'solution1',
         );
+      final topologyRepo = FakeTopologyRepository({'solution1': solution});
+      final provider = GradingProvider(
+        gradingRepository: gradingRepo,
+        topologyRepository: topologyRepo,
+      );
 
-        final gradingRepo = FakeGradingRepository()
-          ..solutionKeyToReturn = const ExerciseSolutionKey(
-            solutionTopologyId: 'solution1',
-          );
-        final topologyRepo = FakeTopologyRepository({'solution1': solution});
-        final provider = GradingProvider(
-          gradingRepository: gradingRepo,
-          topologyRepository: topologyRepo,
-        );
+      final winning = _topology(
+        id: 'practice_level_1_student1',
+        nodes: [_pc('n1'), _pc('n2')],
+        edges: const [
+          CableEdge(
+            edgeId: 'e1',
+            sourceNodeId: 'n1',
+            sourceInterface: 'eth0',
+            targetNodeId: 'n2',
+            targetInterface: 'eth0',
+            cableType: 'Ethernet',
+          ),
+        ],
+      );
 
-        final winning = _topology(
-          id: 'practice_level_1_student1',
-          nodes: [_pc('n1'), _pc('n2')],
-          edges: const [
-            CableEdge(
-              edgeId: 'e1',
-              sourceNodeId: 'n1',
-              sourceInterface: 'eth0',
-              targetNodeId: 'n2',
-              targetInterface: 'eth0',
-              cableType: 'Ethernet',
-            ),
-          ],
-        );
+      Future<void> solve() => provider.checkTopology(
+        uid: 'student1',
+        exerciseId: 'ex1',
+        exerciseTitle: 'Connect Two PCs',
+        studentTopology: winning,
+        practiceLevel: 1,
+      );
 
-        Future<void> solve() => provider.checkTopology(
-          uid: 'student1',
-          exerciseId: 'ex1',
-          exerciseTitle: 'Connect Two PCs',
-          studentTopology: winning,
-          practiceLevel: 1,
-        );
+      await solve();
+      expect(gradingRepo.points, GradingProvider.pointsForPass);
 
-        await solve();
-        expect(gradingRepo.points, GradingProvider.pointsForPass);
+      // Re-checking without resetting is worth nothing.
+      await solve();
+      expect(gradingRepo.points, GradingProvider.pointsForPass);
 
-        // Re-checking without resetting is worth nothing.
-        await solve();
-        expect(gradingRepo.points, GradingProvider.pointsForPass);
+      final reset = await provider.resetLevel(
+        uid: 'student1',
+        exerciseId: 'ex1',
+        topologyId: 'practice_level_1_student1',
+        ownerUid: 'student1',
+      );
 
-        final reset = await provider.resetLevel(
-          uid: 'student1',
-          exerciseId: 'ex1',
-          topologyId: 'practice_level_1_student1',
-          ownerUid: 'student1',
-        );
+      expect(reset, isTrue);
+      expect(gradingRepo.resetExerciseIds, ['ex1']);
+      expect(
+        topologyRepo.saved.single.nodes,
+        isEmpty,
+        reason: 'the student has to rebuild it, not just press Check again',
+      );
+      expect(topologyRepo.saved.single.edges, isEmpty);
+      expect(
+        topologyRepo.saved.single.topologyId,
+        'practice_level_1_student1',
+        reason: "only this level's canvas may be wiped",
+      );
 
-        expect(reset, isTrue);
-        expect(gradingRepo.resetExerciseIds, ['ex1']);
-        expect(
-          topologyRepo.saved.single.nodes,
-          isEmpty,
-          reason: 'the student has to rebuild it, not just press Check again',
-        );
-        expect(topologyRepo.saved.single.edges, isEmpty);
-        expect(
-          topologyRepo.saved.single.topologyId,
-          'practice_level_1_student1',
-          reason: "only this level's canvas may be wiped",
-        );
-
-        // Building it again now pays out again — the loop a student with no
-        // points relies on to get back into the game.
-        await solve();
-        expect(gradingRepo.points, GradingProvider.pointsForPass * 2);
-        expect(provider.lastPointsDelta, GradingProvider.pointsForPass);
-      },
-    );
+      // Building it again now pays out again — the loop a student with no
+      // points relies on to get back into the game.
+      await solve();
+      expect(gradingRepo.points, GradingProvider.pointsForPass * 2);
+      expect(provider.lastPointsDelta, GradingProvider.pointsForPass);
+    });
 
     test(
       'records the attempt but does NOT mark passed on an incorrect build',
@@ -995,71 +991,68 @@ void main() {
       },
     );
 
-    test(
-      'a course assessment never touches points, even on a fail',
-      () async {
-        // Regression: checkTopology used to run the whole points/demotion
-        // block unconditionally. A student opening a lecturer's course
-        // assessment — completely unrelated to Free Practice — watched it
-        // silently deduct Free Practice points and could even get demoted a
-        // Free Practice level, despite the explicit requirement that course
-        // assessments stay separate from Free Practice grades.
-        final solution = _topology(
-          id: 'solution1',
-          nodes: [_pc('s1'), _pc('s2')],
-          edges: const [
-            CableEdge(
-              edgeId: 'se1',
-              sourceNodeId: 's1',
-              sourceInterface: 'eth0',
-              targetNodeId: 's2',
-              targetInterface: 'eth0',
-              cableType: 'Ethernet',
-            ),
-          ],
-        );
-
-        final gradingRepo = FakeGradingRepository()
-          ..solutionKeyToReturn = const ExerciseSolutionKey(
-            solutionTopologyId: 'solution1',
-          )
-          // Low enough that the old bug would have demoted a Free Practice
-          // level on this very fail.
-          ..points = 0
-          ..practiceLevel = 4;
-        final provider = GradingProvider(
-          gradingRepository: gradingRepo,
-          topologyRepository: FakeTopologyRepository({'solution1': solution}),
-        );
-
-        await provider.checkTopology(
-          uid: 'student1',
-          exerciseId: 'ex1',
-          exerciseTitle: 'Assessment 1',
-          studentTopology: _topology(
-            id: 'student_canvas',
-            nodes: [_pc('n1'), _pc('n2')],
+    test('a course assessment never touches points, even on a fail', () async {
+      // Regression: checkTopology used to run the whole points/demotion
+      // block unconditionally. A student opening a lecturer's course
+      // assessment — completely unrelated to Free Practice — watched it
+      // silently deduct Free Practice points and could even get demoted a
+      // Free Practice level, despite the explicit requirement that course
+      // assessments stay separate from Free Practice grades.
+      final solution = _topology(
+        id: 'solution1',
+        nodes: [_pc('s1'), _pc('s2')],
+        edges: const [
+          CableEdge(
+            edgeId: 'se1',
+            sourceNodeId: 's1',
+            sourceInterface: 'eth0',
+            targetNodeId: 's2',
+            targetInterface: 'eth0',
+            cableType: 'Ethernet',
           ),
-          // practiceLevel omitted — this is the course-assessment case.
-        );
+        ],
+      );
 
-        expect(
-          gradingRepo.appliedDeltas,
-          isEmpty,
-          reason: 'no points call at all for a course assessment',
-        );
-        expect(gradingRepo.points, 0, reason: 'score must be untouched');
-        expect(
-          gradingRepo.demoteCalls,
-          0,
-          reason: 'nothing to demote — Free Practice level is unrelated',
-        );
-        expect(gradingRepo.practiceLevel, 4);
-        expect(provider.lastPointsDelta, 0);
-        expect(provider.lastPointsTotal, isNull);
-        expect(provider.lastDemotedToLevel, isNull);
-      },
-    );
+      final gradingRepo = FakeGradingRepository()
+        ..solutionKeyToReturn = const ExerciseSolutionKey(
+          solutionTopologyId: 'solution1',
+        )
+        // Low enough that the old bug would have demoted a Free Practice
+        // level on this very fail.
+        ..points = 0
+        ..practiceLevel = 4;
+      final provider = GradingProvider(
+        gradingRepository: gradingRepo,
+        topologyRepository: FakeTopologyRepository({'solution1': solution}),
+      );
+
+      await provider.checkTopology(
+        uid: 'student1',
+        exerciseId: 'ex1',
+        exerciseTitle: 'Assessment 1',
+        studentTopology: _topology(
+          id: 'student_canvas',
+          nodes: [_pc('n1'), _pc('n2')],
+        ),
+        // practiceLevel omitted — this is the course-assessment case.
+      );
+
+      expect(
+        gradingRepo.appliedDeltas,
+        isEmpty,
+        reason: 'no points call at all for a course assessment',
+      );
+      expect(gradingRepo.points, 0, reason: 'score must be untouched');
+      expect(
+        gradingRepo.demoteCalls,
+        0,
+        reason: 'nothing to demote — Free Practice level is unrelated',
+      );
+      expect(gradingRepo.practiceLevel, 4);
+      expect(provider.lastPointsDelta, 0);
+      expect(provider.lastPointsTotal, isNull);
+      expect(provider.lastDemotedToLevel, isNull);
+    });
 
     test(
       'a course assessment pass never advances the Free Practice level',

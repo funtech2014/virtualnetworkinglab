@@ -178,8 +178,9 @@ class GradingProvider extends ChangeNotifier {
           // and it points them back at the easier builds where they can
           // rebuild a score.
           if (delta < 0 && score.before < pointsForFail) {
-            _lastDemotedToLevel = await _gradingRepository
-                .demotePracticeLevel(uid: uid);
+            _lastDemotedToLevel = await _gradingRepository.demotePracticeLevel(
+              uid: uid,
+            );
           }
         }
 

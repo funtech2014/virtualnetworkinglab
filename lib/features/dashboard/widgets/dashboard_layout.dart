@@ -322,10 +322,7 @@ class _DashboardLayoutState extends State<DashboardLayout> {
                     child: Text(
                       'Network Engine Connected',
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppTheme.textMuted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
                     ),
                   ),
                 ],
@@ -445,7 +442,11 @@ class _DashboardLayoutState extends State<DashboardLayout> {
             Icons.history_edu,
             'Save History',
           ),
-          _buildDrawerNavItem(DashboardLayout.freePracticeTabIndex, Icons.school, 'Free Practice'),
+          _buildDrawerNavItem(
+            DashboardLayout.freePracticeTabIndex,
+            Icons.school,
+            'Free Practice',
+          ),
           const Divider(color: AppTheme.borderSubtle),
           ListTile(
             leading: const Icon(

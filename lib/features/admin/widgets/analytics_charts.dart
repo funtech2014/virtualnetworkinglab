@@ -70,71 +70,69 @@ class DepartmentBarChartCard extends StatelessWidget {
               ),
             )
           else
-            ...departments
-                .where((d) => d.count > 0)
-                .map((d) {
-                  final ratio = d.count / total;
+            ...departments.where((d) => d.count > 0).map((d) {
+              final ratio = d.count / total;
 
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              d.name,
-                              style: const TextStyle(
-                                color: AppTheme.textBright,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            Text(
-                              '${d.count} student${d.count == 1 ? '' : 's'} '
-                              '(${(ratio * 100).toStringAsFixed(0)}%)',
-                              style: TextStyle(
-                                color: d.color,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
+                        Text(
+                          d.name,
+                          style: const TextStyle(
+                            color: AppTheme.textBright,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                        const SizedBox(height: 6),
-                        Stack(
-                          children: [
-                            Container(
-                              height: 10,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: AppTheme.backgroundMidnight,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                            ),
-                            FractionallySizedBox(
-                              widthFactor: ratio,
-                              child: Container(
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  color: d.color,
-                                  borderRadius: BorderRadius.circular(5),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: d.color.withValues(alpha: 0.4),
-                                      blurRadius: 6,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
+                        Text(
+                          '${d.count} student${d.count == 1 ? '' : 's'} '
+                          '(${(ratio * 100).toStringAsFixed(0)}%)',
+                          style: TextStyle(
+                            color: d.color,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
-                  );
-                }),
+                    const SizedBox(height: 6),
+                    Stack(
+                      children: [
+                        Container(
+                          height: 10,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: AppTheme.backgroundMidnight,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                        FractionallySizedBox(
+                          widthFactor: ratio,
+                          child: Container(
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: d.color,
+                              borderRadius: BorderRadius.circular(5),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: d.color.withValues(alpha: 0.4),
+                                  blurRadius: 6,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );

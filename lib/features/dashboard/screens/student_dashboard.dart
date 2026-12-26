@@ -425,7 +425,10 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
   }
 
   Widget _buildHeaderBanner(UserModel? user) {
-    final firstName = (user?.displayName ?? '').trim().split(RegExp(r'\s+')).first;
+    final firstName = (user?.displayName ?? '')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .first;
 
     return Container(
       padding: const EdgeInsets.all(22),
@@ -474,9 +477,7 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
                 : CrossAxisAlignment.start,
             children: [
               Text(
-                firstName.isEmpty
-                    ? _greeting()
-                    : '${_greeting()}, $firstName',
+                firstName.isEmpty ? _greeting() : '${_greeting()}, $firstName',
                 textAlign: isNarrow ? TextAlign.center : TextAlign.start,
                 style: const TextStyle(
                   color: AppTheme.textMuted,
@@ -497,7 +498,9 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
               ),
               const SizedBox(height: 12),
               Wrap(
-                alignment: isNarrow ? WrapAlignment.center : WrapAlignment.start,
+                alignment: isNarrow
+                    ? WrapAlignment.center
+                    : WrapAlignment.start,
                 spacing: 8,
                 runSpacing: 8,
                 children: [
@@ -526,11 +529,7 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
 
           if (isNarrow) {
             return Column(
-              children: [
-                avatar,
-                const SizedBox(height: 14),
-                identity,
-              ],
+              children: [avatar, const SizedBox(height: 14), identity],
             );
           }
 
@@ -599,9 +598,7 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
         label: 'Success Rate',
         // '—' rather than 0%: a student who hasn't tried anything hasn't
         // failed anything either, and 0% reads like a judgement.
-        value: successRate == null
-            ? '—'
-            : '${(successRate * 100).round()}%',
+        value: successRate == null ? '—' : '${(successRate * 100).round()}%',
         icon: Icons.trending_up,
         accent: AppTheme.primaryCyan,
         caption: stats.attemptedExercises == 0
@@ -663,8 +660,7 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final card in cards)
-              SizedBox(width: cardWidth, child: card),
+            for (final card in cards) SizedBox(width: cardWidth, child: card),
           ],
         );
       },
@@ -739,7 +735,6 @@ class _DashboardHomeViewState extends State<DashboardHomeView> {
       },
     );
   }
-
 }
 
 /// A course and everything a lecturer has published under it — the row the
@@ -903,7 +898,9 @@ class _CoursesLabViewState extends State<CoursesLabView> {
                                 code: code,
                                 studentUid: studentUid,
                                 currentlyEnrolled:
-                                    authProvider.currentUser?.enrolledCourseIds ??
+                                    authProvider
+                                        .currentUser
+                                        ?.enrolledCourseIds ??
                                     const [],
                               );
 
@@ -927,7 +924,8 @@ class _CoursesLabViewState extends State<CoursesLabView> {
                             setModalState(() => isSubmitting = false);
                             AppNotifier.error(
                               context,
-                              result.errorMessage ?? 'Could not join that course.',
+                              result.errorMessage ??
+                                  'Could not join that course.',
                             );
                           }
                         },
@@ -1000,10 +998,7 @@ class _CoursesLabViewState extends State<CoursesLabView> {
               const SizedBox(height: 8),
               Text(
                 'Practical assessments for $selectedCourseId.',
-                style: const TextStyle(
-                  color: AppTheme.textMuted,
-                  fontSize: 13,
-                ),
+                style: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
               ),
             ] else ...[
               // Join Class action button
@@ -1022,10 +1017,8 @@ class _CoursesLabViewState extends State<CoursesLabView> {
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: AppTheme.primaryCyan),
                   ),
-                  onPressed: () => _showJoinClassDialog(
-                    context,
-                    user?.uid ?? 'demo',
-                  ),
+                  onPressed: () =>
+                      _showJoinClassDialog(context, user?.uid ?? 'demo'),
                 ),
               ),
               const SizedBox(height: 16),
@@ -1042,9 +1035,8 @@ class _CoursesLabViewState extends State<CoursesLabView> {
               _buildEmptyState(
                 icon: Icons.error_outline,
                 message: exerciseProvider.errorMessage!,
-                onRetry: () => exerciseProvider.fetchCourseAssessments(
-                  enrolledCourseIds,
-                ),
+                onRetry: () =>
+                    exerciseProvider.fetchCourseAssessments(enrolledCourseIds),
               )
             else if (enrolledCourseIds.isEmpty)
               _buildEmptyState(
@@ -1072,7 +1064,8 @@ class _CoursesLabViewState extends State<CoursesLabView> {
                 .isEmpty)
               _buildEmptyState(
                 icon: Icons.assignment_outlined,
-                message: 'No assessments have been published for this course yet.',
+                message:
+                    'No assessments have been published for this course yet.',
               )
             else
               ...courseGroups
@@ -1117,7 +1110,9 @@ class _CoursesLabViewState extends State<CoursesLabView> {
     // assessment but failed one would see a count that looks like they
     // still have something left to do, when there is nothing left to do.
     final completed = group.assessments
-        .where((e) => progressProvider.progressFor(e.exerciseId).attemptCount > 0)
+        .where(
+          (e) => progressProvider.progressFor(e.exerciseId).attemptCount > 0,
+        )
         .length;
 
     return Material(
@@ -1140,10 +1135,7 @@ class _CoursesLabViewState extends State<CoursesLabView> {
                   color: AppTheme.primaryCyan.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.menu_book,
-                  color: AppTheme.primaryCyan,
-                ),
+                child: const Icon(Icons.menu_book, color: AppTheme.primaryCyan),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -1434,8 +1426,7 @@ class SaveHistoryView extends StatefulWidget {
   const SaveHistoryView({super.key});
 
   @override
-  State<SaveHistoryView> createState() =>
-      _SaveHistoryViewState();
+  State<SaveHistoryView> createState() => _SaveHistoryViewState();
 }
 
 class _SaveHistoryViewState extends State<SaveHistoryView> {
@@ -1523,11 +1514,17 @@ class _SaveHistoryViewState extends State<SaveHistoryView> {
       decoration: BoxDecoration(
         color: AppTheme.surfaceGlass,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.accentCrimson.withValues(alpha: 0.4)),
+        border: Border.all(
+          color: AppTheme.accentCrimson.withValues(alpha: 0.4),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.error_outline, color: AppTheme.accentCrimson, size: 20),
+          const Icon(
+            Icons.error_outline,
+            color: AppTheme.accentCrimson,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -1542,10 +1539,7 @@ class _SaveHistoryViewState extends State<SaveHistoryView> {
                 listen: false,
               ).currentUser?.uid;
               if (uid == null) return;
-              Provider.of<SaveHistoryProvider>(
-                context,
-                listen: false,
-              ).clear();
+              Provider.of<SaveHistoryProvider>(context, listen: false).clear();
               Provider.of<SaveHistoryProvider>(
                 context,
                 listen: false,

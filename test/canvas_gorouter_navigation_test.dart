@@ -116,8 +116,7 @@ class _NoopSeedService implements IPracticeLevelSeedService {
 
 class _NoopGradingRepository implements IGradingRepository {
   @override
-  Future<ExerciseSolutionKey?> getSolutionKey(String exerciseId) async =>
-      null;
+  Future<ExerciseSolutionKey?> getSolutionKey(String exerciseId) async => null;
   @override
   Future<ExerciseProgress?> getProgress({
     required String uid,
@@ -162,8 +161,7 @@ class _NoopGradingRepository implements IGradingRepository {
   Stream<Map<String, ExerciseProgress>> watchProgress(String uid) =>
       const Stream.empty();
   @override
-  Stream<List<SaveRecord>> watchSaveHistory(String uid) =>
-      const Stream.empty();
+  Stream<List<SaveRecord>> watchSaveHistory(String uid) => const Stream.empty();
 }
 
 TopologyModel _topologyWithNodes({
@@ -228,10 +226,7 @@ void main() {
       );
       topologyRepo.seed(
         'practice_level_2_u1',
-        _topologyWithNodes(
-          topologyId: 'practice_level_2_u1',
-          nodeLabels: [],
-        ),
+        _topologyWithNodes(topologyId: 'practice_level_2_u1', nodeLabels: []),
       );
       final topologyProvider = TopologyProvider(repository: topologyRepo);
 
@@ -266,9 +261,8 @@ void main() {
             // registered here the test crashes before it ever reaches the
             // canvas navigation this test is actually about.
             ChangeNotifierProvider(
-              create: (_) => SaveHistoryProvider(
-                repository: _NoopGradingRepository(),
-              ),
+              create: (_) =>
+                  SaveHistoryProvider(repository: _NoopGradingRepository()),
             ),
           ],
           child: MaterialApp.router(routerConfig: router),

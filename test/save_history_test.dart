@@ -127,14 +127,17 @@ void main() {
       );
     });
 
-    test('never shows a blank title, even if exerciseTitle is just whitespace', () {
-      final title = CanvasBuilderScreen.friendlySaveTitle(
-        exerciseTitle: '   ',
-        topologyId: 'sandbox_u1',
-      );
-      expect(title, isNotEmpty);
-      expect(title, 'Sandbox Canvas');
-    });
+    test(
+      'never shows a blank title, even if exerciseTitle is just whitespace',
+      () {
+        final title = CanvasBuilderScreen.friendlySaveTitle(
+          exerciseTitle: '   ',
+          topologyId: 'sandbox_u1',
+        );
+        expect(title, isNotEmpty);
+        expect(title, 'Sandbox Canvas');
+      },
+    );
 
     test('labels a sandbox canvas without a raw uid in the name', () {
       final title = CanvasBuilderScreen.friendlySaveTitle(
@@ -145,14 +148,17 @@ void main() {
       expect(title, isNot(contains('abc123uid')));
     });
 
-    test('labels an assessment canvas without a raw exerciseId in the name', () {
-      final title = CanvasBuilderScreen.friendlySaveTitle(
-        exerciseTitle: null,
-        topologyId: 'assessment_ex99_u1',
-      );
-      expect(title, 'Course Assessment');
-      expect(title, isNot(contains('ex99')));
-    });
+    test(
+      'labels an assessment canvas without a raw exerciseId in the name',
+      () {
+        final title = CanvasBuilderScreen.friendlySaveTitle(
+          exerciseTitle: null,
+          topologyId: 'assessment_ex99_u1',
+        );
+        expect(title, 'Course Assessment');
+        expect(title, isNot(contains('ex99')));
+      },
+    );
 
     test('falls back to a generic name for anything else', () {
       expect(

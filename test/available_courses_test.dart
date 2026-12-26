@@ -24,7 +24,10 @@ void main() {
     });
 
     test('label combines code and title', () {
-      const course = CourseOption(code: 'NET201', title: 'Networking Principles');
+      const course = CourseOption(
+        code: 'NET201',
+        title: 'Networking Principles',
+      );
       expect(course.label, 'NET201 — Networking Principles');
     });
   });

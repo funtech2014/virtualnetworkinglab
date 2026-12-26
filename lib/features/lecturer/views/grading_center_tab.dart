@@ -210,14 +210,17 @@ class _GradingCenterTabState extends State<GradingCenterTab> {
     List<QueryDocumentSnapshot> exerciseDocs,
     List<QueryDocumentSnapshot> resultDocs,
   ) {
-    final courseExercises = exerciseDocs.where((doc) {
-      final data = doc.data() as Map<String, dynamic>;
-      return data['categoryId'] == _selectedCourseCode;
-    }).toList()..sort((a, b) {
-      final an = (a.data() as Map<String, dynamic>)['assessmentNumber'] as num?;
-      final bn = (b.data() as Map<String, dynamic>)['assessmentNumber'] as num?;
-      return (an ?? 0).compareTo(bn ?? 0);
-    });
+    final courseExercises =
+        exerciseDocs.where((doc) {
+          final data = doc.data() as Map<String, dynamic>;
+          return data['categoryId'] == _selectedCourseCode;
+        }).toList()..sort((a, b) {
+          final an =
+              (a.data() as Map<String, dynamic>)['assessmentNumber'] as num?;
+          final bn =
+              (b.data() as Map<String, dynamic>)['assessmentNumber'] as num?;
+          return (an ?? 0).compareTo(bn ?? 0);
+        });
 
     if (courseExercises.isEmpty) {
       return const EmptyState(
@@ -288,14 +291,17 @@ class _GradingCenterTabState extends State<GradingCenterTab> {
     List<QueryDocumentSnapshot> exerciseDocs,
     List<QueryDocumentSnapshot> resultDocs,
   ) {
-    final submissions = resultDocs.where((doc) {
-      final data = doc.data() as Map<String, dynamic>;
-      return data['exerciseId'] == _selectedExerciseId;
-    }).toList()..sort((a, b) {
-      final aTime = (a.data() as Map<String, dynamic>)['attemptedAt'] as String?;
-      final bTime = (b.data() as Map<String, dynamic>)['attemptedAt'] as String?;
-      return (bTime ?? '').compareTo(aTime ?? '');
-    });
+    final submissions =
+        resultDocs.where((doc) {
+          final data = doc.data() as Map<String, dynamic>;
+          return data['exerciseId'] == _selectedExerciseId;
+        }).toList()..sort((a, b) {
+          final aTime =
+              (a.data() as Map<String, dynamic>)['attemptedAt'] as String?;
+          final bTime =
+              (b.data() as Map<String, dynamic>)['attemptedAt'] as String?;
+          return (bTime ?? '').compareTo(aTime ?? '');
+        });
 
     if (submissions.isEmpty) {
       return const EmptyState(
@@ -321,11 +327,11 @@ class _GradingCenterTabState extends State<GradingCenterTab> {
     final correct = (data['correctChecks'] as num?)?.toInt() ?? 0;
     final total = (data['totalChecks'] as num?)?.toInt() ?? 0;
     final scorePercent = total == 0 ? 0.0 : (correct / total) * 100;
-    final attemptedAt = DateTime.tryParse(
-      data['attemptedAt'] as String? ?? '',
-    );
+    final attemptedAt = DateTime.tryParse(data['attemptedAt'] as String? ?? '');
 
-    final statusColor = passed ? AppTheme.accentEmerald : AppTheme.accentCrimson;
+    final statusColor = passed
+        ? AppTheme.accentEmerald
+        : AppTheme.accentCrimson;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),

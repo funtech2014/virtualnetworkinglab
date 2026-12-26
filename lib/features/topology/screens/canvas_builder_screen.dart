@@ -571,9 +571,7 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
               Builder(
                 builder: (context) {
                   final urgent = _remainingSeconds! <= 60;
-                  final color = urgent
-                      ? AppTheme.accentCrimson
-                      : Colors.amber;
+                  final color = urgent ? AppTheme.accentCrimson : Colors.amber;
                   return Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -670,9 +668,7 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
                             ),
                           )
                         : Icon(
-                            _isCourseAssessment
-                                ? Icons.send
-                                : Icons.play_arrow,
+                            _isCourseAssessment ? Icons.send : Icons.play_arrow,
                             size: 18,
                           ),
                     label: Text(label),
@@ -1183,7 +1179,9 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
           title: Row(
             children: [
               Icon(
-                result.passed ? Icons.celebration : Icons.sentiment_dissatisfied,
+                result.passed
+                    ? Icons.celebration
+                    : Icons.sentiment_dissatisfied,
                 color: result.passed
                     ? AppTheme.accentEmerald
                     : AppTheme.accentCrimson,
@@ -1522,7 +1520,9 @@ class _CanvasBuilderScreenState extends State<CanvasBuilderScreen> {
       cables.add(
         AttachedCable(
           edgeId: edge.edgeId,
-          localInterface: isSource ? edge.sourceInterface : edge.targetInterface,
+          localInterface: isSource
+              ? edge.sourceInterface
+              : edge.targetInterface,
           peerLabel: labels[peerId] ?? 'Unknown device',
           peerInterface: isSource ? edge.targetInterface : edge.sourceInterface,
           cableType: edge.cableType,

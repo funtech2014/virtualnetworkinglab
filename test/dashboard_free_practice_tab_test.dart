@@ -87,8 +87,7 @@ class _NoopSeedService implements IPracticeLevelSeedService {
 
 class _NoopGradingRepository implements IGradingRepository {
   @override
-  Future<ExerciseSolutionKey?> getSolutionKey(String exerciseId) async =>
-      null;
+  Future<ExerciseSolutionKey?> getSolutionKey(String exerciseId) async => null;
 
   @override
   Future<ExerciseProgress?> getProgress({
@@ -139,8 +138,7 @@ class _NoopGradingRepository implements IGradingRepository {
       const Stream.empty();
 
   @override
-  Stream<List<SaveRecord>> watchSaveHistory(String uid) =>
-      const Stream.empty();
+  Stream<List<SaveRecord>> watchSaveHistory(String uid) => const Stream.empty();
 }
 
 void main() {
@@ -164,11 +162,10 @@ void main() {
                   AuthProvider(authRepository: _LoggedOutAuthRepository()),
             ),
             ChangeNotifierProvider(
-              create: (_) =>
-                  ExerciseProvider(
-                    repository: _EmptyExerciseRepository(),
-                    seedService: _NoopSeedService(),
-                  ),
+              create: (_) => ExerciseProvider(
+                repository: _EmptyExerciseRepository(),
+                seedService: _NoopSeedService(),
+              ),
             ),
             ChangeNotifierProvider(
               create: (_) =>
@@ -217,11 +214,10 @@ void main() {
                 AuthProvider(authRepository: _LoggedOutAuthRepository()),
           ),
           ChangeNotifierProvider(
-            create: (_) =>
-                ExerciseProvider(
-                    repository: _EmptyExerciseRepository(),
-                    seedService: _NoopSeedService(),
-                  ),
+            create: (_) => ExerciseProvider(
+              repository: _EmptyExerciseRepository(),
+              seedService: _NoopSeedService(),
+            ),
           ),
           ChangeNotifierProvider(
             create: (_) =>

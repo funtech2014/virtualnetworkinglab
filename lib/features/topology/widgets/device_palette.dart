@@ -126,42 +126,42 @@ class DevicePalette extends StatelessWidget {
   ];
 
   List<Widget> _networkTiles() => [
-                _buildDeviceTile(
-                  type: DeviceType.router,
-                  label: 'Router',
-                  model: 'Cisco 2911 ISR',
-                  color: AppTheme.primaryCyan,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.switchDevice,
-                  label: 'Switch',
-                  model: 'Catalyst 2960',
-                  color: AppTheme.primaryBlue,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.firewall,
-                  label: 'Firewall',
-                  model: 'ASA 5506-X',
-                  color: AppTheme.accentCrimson,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.pc,
-                  label: 'Workstation PC',
-                  model: 'Ubuntu Host',
-                  color: AppTheme.accentEmerald,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.server,
-                  label: 'Server Host',
-                  model: 'Enterprise Server',
-                  color: Colors.purpleAccent,
-                ),
-                _buildDeviceTile(
-                  type: DeviceType.cloud,
-                  label: 'Cloud / WAN',
-                  model: 'Internet Gateway',
-                  color: Colors.amber,
-                ),
+    _buildDeviceTile(
+      type: DeviceType.router,
+      label: 'Router',
+      model: 'Cisco 2911 ISR',
+      color: AppTheme.primaryCyan,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.switchDevice,
+      label: 'Switch',
+      model: 'Catalyst 2960',
+      color: AppTheme.primaryBlue,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.firewall,
+      label: 'Firewall',
+      model: 'ASA 5506-X',
+      color: AppTheme.accentCrimson,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.pc,
+      label: 'Workstation PC',
+      model: 'Ubuntu Host',
+      color: AppTheme.accentEmerald,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.server,
+      label: 'Server Host',
+      model: 'Enterprise Server',
+      color: Colors.purpleAccent,
+    ),
+    _buildDeviceTile(
+      type: DeviceType.cloud,
+      label: 'Cloud / WAN',
+      model: 'Internet Gateway',
+      color: Colors.amber,
+    ),
   ];
 
   Widget _buildDeviceTile({

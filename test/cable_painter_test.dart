@@ -32,19 +32,19 @@ void main() {
       expect(cableColorForType('Fiber'), cableColorForType('fiber'));
     });
 
-    test('an unrecognised type falls back to a colour rather than throwing', () {
-      expect(() => cableColorForType('carrier-pigeon'), returnsNormally);
-    });
+    test(
+      'an unrecognised type falls back to a colour rather than throwing',
+      () {
+        expect(() => cableColorForType('carrier-pigeon'), returnsNormally);
+      },
+    );
   });
 
   group('CablePainter.paint', () {
     test(
       'draws a populated topology — including the new midpoint link label — without throwing',
       () {
-        final nodes = [
-          _pc('n1', 'PC1', 100, 100),
-          _pc('n2', 'PC2', 400, 250),
-        ];
+        final nodes = [_pc('n1', 'PC1', 100, 100), _pc('n2', 'PC2', 400, 250)];
         const edges = [
           CableEdge(
             edgeId: 'e1',
@@ -104,32 +104,35 @@ void main() {
       },
     );
 
-    test('handles two nodes stacked at the same position (zero-length cable)', () {
-      // A degenerate case worth checking explicitly: start == end collapses
-      // the bezier to a point, which is exactly the kind of input that
-      // trips up hand-rolled curve-point math with a division or an
-      // assumption baked in.
-      final nodes = [_pc('n1', 'PC1', 50, 50), _pc('n2', 'PC2', 50, 50)];
-      const edges = [
-        CableEdge(
-          edgeId: 'e1',
-          sourceNodeId: 'n1',
-          sourceInterface: 'eth0',
-          targetNodeId: 'n2',
-          targetInterface: 'eth0',
-          cableType: 'Serial',
-        ),
-      ];
+    test(
+      'handles two nodes stacked at the same position (zero-length cable)',
+      () {
+        // A degenerate case worth checking explicitly: start == end collapses
+        // the bezier to a point, which is exactly the kind of input that
+        // trips up hand-rolled curve-point math with a division or an
+        // assumption baked in.
+        final nodes = [_pc('n1', 'PC1', 50, 50), _pc('n2', 'PC2', 50, 50)];
+        const edges = [
+          CableEdge(
+            edgeId: 'e1',
+            sourceNodeId: 'n1',
+            sourceInterface: 'eth0',
+            targetNodeId: 'n2',
+            targetInterface: 'eth0',
+            cableType: 'Serial',
+          ),
+        ];
 
-      final painter = CablePainter(edges: edges, nodes: nodes);
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
+        final painter = CablePainter(edges: edges, nodes: nodes);
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
 
-      expect(
-        () => painter.paint(canvas, const Size(200, 200)),
-        returnsNormally,
-      );
-      recorder.endRecording().dispose();
-    });
+        expect(
+          () => painter.paint(canvas, const Size(200, 200)),
+          returnsNormally,
+        );
+        recorder.endRecording().dispose();
+      },
+    );
   });
 }

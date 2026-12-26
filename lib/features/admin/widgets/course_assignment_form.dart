@@ -46,7 +46,8 @@ class CourseAssignmentFormState extends State<CourseAssignmentForm> {
         ? [_CourseRow()]
         : widget.initialCourses
               .map(
-                (c) => _CourseRow(title: c['title'] ?? '', code: c['code'] ?? ''),
+                (c) =>
+                    _CourseRow(title: c['title'] ?? '', code: c['code'] ?? ''),
               )
               .toList();
   }
@@ -83,7 +84,8 @@ class CourseAssignmentFormState extends State<CourseAssignmentForm> {
   bool get isValid => _rows.every((row) {
     final title = row.titleController.text.trim();
     final code = row.codeController.text.trim();
-    return (title.isEmpty && code.isEmpty) || (title.isNotEmpty && code.isNotEmpty);
+    return (title.isEmpty && code.isEmpty) ||
+        (title.isNotEmpty && code.isNotEmpty);
   });
 
   void _addRow() => setState(() => _rows.add(_CourseRow()));

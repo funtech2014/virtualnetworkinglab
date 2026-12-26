@@ -376,8 +376,13 @@ _Link _link(String id, String from, String to, {String? cableType}) =>
     _Link(id, from, to, cableType: cableType);
 
 /// A peripheral plugged into a named socket on the tower.
-_Link _plug(String id, String from, String fromPort, String to, String toPort) =>
-    _Link(id, from, to, fromPort: fromPort, toPort: toPort);
+_Link _plug(
+  String id,
+  String from,
+  String fromPort,
+  String to,
+  String toPort,
+) => _Link(id, from, to, fromPort: fromPort, toPort: toPort);
 
 /// A seed node with some of its ports configured, for a level whose answer key
 /// grades configuration and not just cabling.
@@ -416,7 +421,13 @@ DeviceNode _cfgNode(
 
 /// An addressed port, written the way a task brief writes one.
 InterfaceConfig _ip(String ip, String mask, {String? gateway, int? vlan}) =>
-    InterfaceConfig(name: 'eth0', ip: ip, subnet: mask, gateway: gateway, vlan: vlan);
+    InterfaceConfig(
+      name: 'eth0',
+      ip: ip,
+      subnet: mask,
+      gateway: gateway,
+      vlan: vlan,
+    );
 
 /// An access port assigned to a VLAN, carrying no address of its own.
 InterfaceConfig _vlan(int id) => InterfaceConfig(name: 'eth0', vlan: id);
@@ -1216,12 +1227,7 @@ final List<_SeedLevel> _starterLevels = [
         DeviceType.switchDevice,
         480,
         380,
-        ports: {
-          0: _vlan(10),
-          1: _vlan(10),
-          2: _vlan(20),
-          3: _vlan(20),
-        },
+        ports: {0: _vlan(10), 1: _vlan(10), 2: _vlan(20), 3: _vlan(20)},
       ),
     ],
     links: [
@@ -1249,9 +1255,7 @@ final List<_SeedLevel> _starterLevels = [
         DeviceType.pc,
         140,
         300,
-        ports: {
-          0: _ip('172.16.1.10', '255.255.255.0', gateway: '172.16.1.1'),
-        },
+        ports: {0: _ip('172.16.1.10', '255.255.255.0', gateway: '172.16.1.1')},
       ),
       _cfgNode(
         'fw1',
@@ -1282,15 +1286,10 @@ final List<_SeedLevel> _starterLevels = [
         DeviceType.server,
         800,
         300,
-        ports: {
-          0: _ip('172.16.2.10', '255.255.255.0', gateway: '172.16.2.1'),
-        },
+        ports: {0: _ip('172.16.2.10', '255.255.255.0', gateway: '172.16.2.1')},
       ),
     ],
-    links: [
-      _link('e1', 'pc1', 'fw1'),
-      _link('e2', 'fw1', 'srv1'),
-    ],
+    links: [_link('e1', 'pc1', 'fw1'), _link('e2', 'fw1', 'srv1')],
   ),
   // ---------------------------------------------------------------------
   // Desk Setup. Level ids continue from the networking set rather than

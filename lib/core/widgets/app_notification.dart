@@ -160,10 +160,7 @@ class _NotificationCardState extends State<_NotificationCard>
       AppTheme.accentEmerald,
       Icons.check_circle_outline,
     ),
-    AppNotificationType.error => (
-      AppTheme.accentCrimson,
-      Icons.error_outline,
-    ),
+    AppNotificationType.error => (AppTheme.accentCrimson, Icons.error_outline),
     AppNotificationType.info => (AppTheme.primaryCyan, Icons.info_outline),
   };
 

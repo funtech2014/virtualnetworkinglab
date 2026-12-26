@@ -190,14 +190,17 @@ class _ManageExercisesTabState extends State<ManageExercisesTab> {
     List<QueryDocumentSnapshot> exerciseDocs,
     List<QueryDocumentSnapshot> resultDocs,
   ) {
-    final courseExercises = exerciseDocs.where((doc) {
-      final data = doc.data() as Map<String, dynamic>;
-      return data['categoryId'] == _selectedCourseCode;
-    }).toList()..sort((a, b) {
-      final an = (a.data() as Map<String, dynamic>)['assessmentNumber'] as num?;
-      final bn = (b.data() as Map<String, dynamic>)['assessmentNumber'] as num?;
-      return (an ?? 0).compareTo(bn ?? 0);
-    });
+    final courseExercises =
+        exerciseDocs.where((doc) {
+          final data = doc.data() as Map<String, dynamic>;
+          return data['categoryId'] == _selectedCourseCode;
+        }).toList()..sort((a, b) {
+          final an =
+              (a.data() as Map<String, dynamic>)['assessmentNumber'] as num?;
+          final bn =
+              (b.data() as Map<String, dynamic>)['assessmentNumber'] as num?;
+          return (an ?? 0).compareTo(bn ?? 0);
+        });
 
     if (courseExercises.isEmpty) {
       return const EmptyState(
@@ -241,16 +244,11 @@ class _ManageExercisesTabState extends State<ManageExercisesTab> {
       success
           ? (locked ? 'Assessment unlocked.' : 'Assessment locked.')
           : 'Could not update the lock state.',
-      type: success
-          ? AppNotificationType.success
-          : AppNotificationType.error,
+      type: success ? AppNotificationType.success : AppNotificationType.error,
     );
   }
 
-  Future<void> _handleEdit(
-    String exerciseId,
-    Map<String, dynamic> data,
-  ) async {
+  Future<void> _handleEdit(String exerciseId, Map<String, dynamic> data) async {
     final result = await showDialog<bool>(
       context: context,
       builder: (_) => _EditExerciseDialog(exerciseId: exerciseId, data: data),
@@ -376,7 +374,9 @@ class _AssessmentManagementCard extends StatelessWidget {
                         style: TextStyle(
                           color: locked ? statusColor : AppTheme.textMuted,
                           fontSize: 12,
-                          fontWeight: locked ? FontWeight.bold : FontWeight.normal,
+                          fontWeight: locked
+                              ? FontWeight.bold
+                              : FontWeight.normal,
                         ),
                       ),
                     ],
@@ -564,9 +564,8 @@ class _EditExerciseDialogState extends State<_EditExerciseDialog> {
                         decoration: const InputDecoration(
                           labelText: 'Max Score',
                         ),
-                        validator: (v) => (v == null || v.isEmpty)
-                            ? 'Enter score'
-                            : null,
+                        validator: (v) =>
+                            (v == null || v.isEmpty) ? 'Enter score' : null,
                       ),
                     ),
                     const SizedBox(width: 12),

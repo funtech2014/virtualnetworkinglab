@@ -12,7 +12,8 @@ TopologyModel _unconfigured(TopologyModel topology) => topology.copyWith(
       node.copyWith(
         ospfEnabled: false,
         interfaces: [
-          for (final iface in node.interfaces) InterfaceConfig(name: iface.name),
+          for (final iface in node.interfaces)
+            InterfaceConfig(name: iface.name),
         ],
       ),
   ],
@@ -20,7 +21,8 @@ TopologyModel _unconfigured(TopologyModel topology) => topology.copyWith(
 
 void main() {
   group('PracticeLevelSeedService starter data', () {
-    final topologies = PracticeLevelSeedService.starterSolutionTopologiesForTest();
+    final topologies =
+        PracticeLevelSeedService.starterSolutionTopologiesForTest();
 
     test('seeds at least one level', () {
       expect(topologies, isNotEmpty);
@@ -127,69 +129,62 @@ void main() {
       }
     });
 
-    test(
-      'a canvas built exactly to the solution passes TopologyGrader',
-      () {
-        // The strongest end-to-end check: if a student reproduced the
-        // solution device-for-device and cable-for-cable, grading it against
-        // itself must pass. This is what would actually catch a typo'd node
-        // id, not just its presence.
-        for (final topology in topologies) {
-          // The full grade, not just cabling: from level 21 the answer keys
-          // carry addressing, VLANs and ACLs, and a key that cannot pass its
-          // own configuration checks is a key no student could ever satisfy.
-          final result = TopologyGrader.grade(
-            student: topology,
-            solution: topology,
-          );
-          expect(
-            result.passed,
-            isTrue,
-            reason:
-                '${topology.name} does not pass grading against its own '
-                'solution: ${result.failures.map((c) => c.message).join('; ')}',
-          );
+    test('a canvas built exactly to the solution passes TopologyGrader', () {
+      // The strongest end-to-end check: if a student reproduced the
+      // solution device-for-device and cable-for-cable, grading it against
+      // itself must pass. This is what would actually catch a typo'd node
+      // id, not just its presence.
+      for (final topology in topologies) {
+        // The full grade, not just cabling: from level 21 the answer keys
+        // carry addressing, VLANs and ACLs, and a key that cannot pass its
+        // own configuration checks is a key no student could ever satisfy.
+        final result = TopologyGrader.grade(
+          student: topology,
+          solution: topology,
+        );
+        expect(
+          result.passed,
+          isTrue,
+          reason:
+              '${topology.name} does not pass grading against its own '
+              'solution: ${result.failures.map((c) => c.message).join('; ')}',
+        );
+      }
+    });
+
+    test('configuration levels actually grade configuration', () {
+      // A level whose answer key carries addressing, VLANs or ACLs must
+      // reject a canvas that is cabled correctly and configured not at all.
+      // Without this, mis-writing a key leaves a level silently graded on
+      // cabling alone — passing students who never touched the inspector.
+      final summaries = PracticeLevelSeedService.starterLevelSummariesForTest();
+      final topologies =
+          PracticeLevelSeedService.starterSolutionTopologiesForTest();
+
+      for (var i = 0; i < topologies.length; i++) {
+        // The configuration stage specifically — the desk levels are graded
+        // on which socket a plug is in, which survives this test's stripping
+        // (port names are the connector) and is covered by its own tests.
+        if (stageForLevel(summaries[i].level)?.id != 'making_it_work') {
+          continue;
         }
-      },
-    );
 
-    test(
-      'configuration levels actually grade configuration',
-      () {
-        // A level whose answer key carries addressing, VLANs or ACLs must
-        // reject a canvas that is cabled correctly and configured not at all.
-        // Without this, mis-writing a key leaves a level silently graded on
-        // cabling alone — passing students who never touched the inspector.
-        final summaries =
-            PracticeLevelSeedService.starterLevelSummariesForTest();
-        final topologies =
-            PracticeLevelSeedService.starterSolutionTopologiesForTest();
+        final solution = topologies[i];
+        final result = TopologyGrader.grade(
+          student: _unconfigured(solution),
+          solution: solution,
+        );
 
-        for (var i = 0; i < topologies.length; i++) {
-          // The configuration stage specifically — the desk levels are graded
-          // on which socket a plug is in, which survives this test's stripping
-          // (port names are the connector) and is covered by its own tests.
-          if (stageForLevel(summaries[i].level)?.id != 'making_it_work') {
-            continue;
-          }
-
-          final solution = topologies[i];
-          final result = TopologyGrader.grade(
-            student: _unconfigured(solution),
-            solution: solution,
-          );
-
-          expect(
-            result.passed,
-            isFalse,
-            reason:
-                'Level ${summaries[i].level} (${summaries[i].title}) passes '
-                'with nothing configured, so its answer key grades nothing '
-                'beyond cabling.',
-          );
-        }
-      },
-    );
+        expect(
+          result.passed,
+          isFalse,
+          reason:
+              'Level ${summaries[i].level} (${summaries[i].title}) passes '
+              'with nothing configured, so its answer key grades nothing '
+              'beyond cabling.',
+        );
+      }
+    });
   });
 
   group('PracticeLevelSeedService upgrade rules', () {

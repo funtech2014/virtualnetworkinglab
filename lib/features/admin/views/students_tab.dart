@@ -253,10 +253,7 @@ class _StudentsTabState extends State<StudentsTab> {
               courses.isEmpty
                   ? const Text(
                       'None yet.',
-                      style: TextStyle(
-                        color: AppTheme.textMuted,
-                        fontSize: 13,
-                      ),
+                      style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
                     )
                   : Wrap(
                       spacing: 6,
@@ -339,7 +336,6 @@ class _StudentsTabState extends State<StudentsTab> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-
         // Search Input Field
         TextField(
           controller: _searchController,

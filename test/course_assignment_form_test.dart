@@ -63,7 +63,10 @@ void main() {
     await tester.pump();
 
     // Fill only the first row.
-    await tester.enterText(find.byType(TextField).at(0), 'Networking Principles');
+    await tester.enterText(
+      find.byType(TextField).at(0),
+      'Networking Principles',
+    );
     await tester.enterText(find.byType(TextField).at(1), 'net201');
     await tester.pump();
 
@@ -81,7 +84,10 @@ void main() {
     (tester) async {
       final key = await _pump(tester);
 
-      await tester.enterText(find.byType(TextField).at(0), 'Networking Principles');
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'Networking Principles',
+      );
       await tester.pump();
 
       expect(

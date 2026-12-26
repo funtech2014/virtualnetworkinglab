@@ -30,19 +30,21 @@ class SaveHistoryProvider extends ChangeNotifier {
     notifyListeners();
 
     _subscription?.cancel();
-    _subscription = _repository.watchSaveHistory(uid).listen(
-      (records) {
-        _history = records;
-        _isLoading = false;
-        notifyListeners();
-      },
-      onError: (error) {
-        _errorMessage = 'Failed to load submission history: $error';
-        debugPrint('watchSaveHistory failed: $error');
-        _isLoading = false;
-        notifyListeners();
-      },
-    );
+    _subscription = _repository
+        .watchSaveHistory(uid)
+        .listen(
+          (records) {
+            _history = records;
+            _isLoading = false;
+            notifyListeners();
+          },
+          onError: (error) {
+            _errorMessage = 'Failed to load submission history: $error';
+            debugPrint('watchSaveHistory failed: $error');
+            _isLoading = false;
+            notifyListeners();
+          },
+        );
   }
 
   void clear() {

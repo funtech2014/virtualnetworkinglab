@@ -116,7 +116,13 @@ class CablePainter extends CustomPainter {
   /// Point at parameter [t] along a cubic bezier — used to anchor the link
   /// label at the curve's true midpoint (t=0.5), not at the midpoint of the
   /// straight line between endpoints, which drifts off a curved cable.
-  Offset _cubicBezierPointAt(Offset p0, Offset p1, Offset p2, Offset p3, double t) {
+  Offset _cubicBezierPointAt(
+    Offset p0,
+    Offset p1,
+    Offset p2,
+    Offset p3,
+    double t,
+  ) {
     final mt = 1 - t;
     final x =
         mt * mt * mt * p0.dx +

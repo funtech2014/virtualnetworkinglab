@@ -193,10 +193,7 @@ class _PracticeLevelsScreenState extends State<PracticeLevelsScreen> {
       listen: false,
     ).currentUser?.uid;
     if (uid != null) {
-      Provider.of<ProgressProvider>(
-        context,
-        listen: false,
-      ).watchProgress(uid);
+      Provider.of<ProgressProvider>(context, listen: false).watchProgress(uid);
     }
   }
 
@@ -288,10 +285,7 @@ class _PracticeLevelsScreenState extends State<PracticeLevelsScreen> {
           children: [
             IconButton(
               tooltip: 'All stages',
-              icon: const Icon(
-                Icons.arrow_back,
-                color: AppTheme.primaryCyan,
-              ),
+              icon: const Icon(Icons.arrow_back, color: AppTheme.primaryCyan),
               onPressed: () => setState(() => _openStageId = null),
             ),
             Expanded(

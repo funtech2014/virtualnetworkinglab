@@ -32,16 +32,18 @@ class FakeExerciseRepository implements IExerciseRepository {
   @override
   Future<List<ExerciseModel>> getPracticeLevels() async {
     if (throwOnFetch != null) throw throwOnFetch!;
-    final result = queuedResults[getPracticeLevelsCalls.clamp(
-      0,
-      queuedResults.length - 1,
-    )];
+    final result =
+        queuedResults[getPracticeLevelsCalls.clamp(
+          0,
+          queuedResults.length - 1,
+        )];
     getPracticeLevelsCalls++;
     return result;
   }
 
   @override
-  Future<List<ExerciseModel>> getCourseAssessments(List<String> ids) async => [];
+  Future<List<ExerciseModel>> getCourseAssessments(List<String> ids) async =>
+      [];
 
   @override
   Future<ExerciseModel> getExercise(String id) async => _level(1);
@@ -67,14 +69,9 @@ void main() {
         [], // first read: empty database
         [_level(1), _level(2)], // after seeding
       ]);
-      final seeder = FakeSeedService(
-        const PracticeSeedOutcome(seededCount: 2),
-      );
+      final seeder = FakeSeedService(const PracticeSeedOutcome(seededCount: 2));
 
-      final provider = ExerciseProvider(
-        repository: repo,
-        seedService: seeder,
-      );
+      final provider = ExerciseProvider(repository: repo, seedService: seeder);
       await provider.fetchPracticeLevels();
 
       expect(seeder.calls, 1);
@@ -82,32 +79,26 @@ void main() {
       expect(provider.errorMessage, isNull);
     });
 
-    test(
-      'still seeds when levels already exist, so an expanded curriculum '
-      'reaches a database that is not empty',
-      () async {
-        // The regression this replaces: seeding was gated on the level list
-        // being empty. A database holding the original four levels was
-        // never empty, so growing the starter set to twenty could not
-        // reach it — reloading the app did nothing, forever.
-        final repo = FakeExerciseRepository([
-          [_level(1), _level(2), _level(3), _level(4)],
-          [for (var n = 1; n <= 20; n++) _level(n)],
-        ]);
-        final seeder = FakeSeedService(
-          const PracticeSeedOutcome(seededCount: 16),
-        );
+    test('still seeds when levels already exist, so an expanded curriculum '
+        'reaches a database that is not empty', () async {
+      // The regression this replaces: seeding was gated on the level list
+      // being empty. A database holding the original four levels was
+      // never empty, so growing the starter set to twenty could not
+      // reach it — reloading the app did nothing, forever.
+      final repo = FakeExerciseRepository([
+        [_level(1), _level(2), _level(3), _level(4)],
+        [for (var n = 1; n <= 20; n++) _level(n)],
+      ]);
+      final seeder = FakeSeedService(
+        const PracticeSeedOutcome(seededCount: 16),
+      );
 
-        final provider = ExerciseProvider(
-          repository: repo,
-          seedService: seeder,
-        );
-        await provider.fetchPracticeLevels();
+      final provider = ExerciseProvider(repository: repo, seedService: seeder);
+      await provider.fetchPracticeLevels();
 
-        expect(seeder.calls, 1);
-        expect(provider.practiceLevels, hasLength(20));
-      },
-    );
+      expect(seeder.calls, 1);
+      expect(provider.practiceLevels, hasLength(20));
+    });
 
     test('an up-to-date database is left exactly as it is', () async {
       // Seeding is asked every session now, so "nothing to do" has to stay
@@ -117,10 +108,7 @@ void main() {
       ]);
       final seeder = FakeSeedService(const PracticeSeedOutcome());
 
-      final provider = ExerciseProvider(
-        repository: repo,
-        seedService: seeder,
-      );
+      final provider = ExerciseProvider(repository: repo, seedService: seeder);
       await provider.fetchPracticeLevels();
 
       expect(seeder.calls, 1);
@@ -159,10 +147,7 @@ void main() {
         const PracticeSeedOutcome(error: 'still failing'),
       );
 
-      final provider = ExerciseProvider(
-        repository: repo,
-        seedService: seeder,
-      );
+      final provider = ExerciseProvider(repository: repo, seedService: seeder);
       await provider.fetchPracticeLevels();
       await provider.fetchPracticeLevels();
       await provider.fetchPracticeLevels();
@@ -175,10 +160,7 @@ void main() {
         ..throwOnFetch = const ServerFailure('index required');
       final seeder = FakeSeedService(const PracticeSeedOutcome());
 
-      final provider = ExerciseProvider(
-        repository: repo,
-        seedService: seeder,
-      );
+      final provider = ExerciseProvider(repository: repo, seedService: seeder);
       await provider.fetchPracticeLevels();
 
       expect(seeder.calls, 0);

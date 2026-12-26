@@ -324,10 +324,7 @@ class TopologyGrader {
       // check owns — grading it as copper/fiber/serial as well would fail a
       // correctly plugged-in monitor for holding the wrong kind of nothing.
       if (isPeripheralLink(sourceSolutionNode.type, targetSolutionNode.type)) {
-        return GradeCheck(
-          passed: true,
-          message: '$label is connected.',
-        );
+        return GradeCheck(passed: true, message: '$label is connected.');
       }
 
       final gotMedium = cableClassOf(existingEdge.cableType);
